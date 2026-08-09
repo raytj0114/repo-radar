@@ -1,16 +1,7 @@
 import Link from 'next/link';
 import type { DigestEntry } from '@/lib/digest';
+import { composeLeadBody, summaryParagraphs } from '@/lib/paper';
 import styles from './paper.module.css';
-
-/** 要約（・区切りの複数行）を記事の段落に起こす。行頭の「・」を落とし、句点で結ぶ */
-function summaryParagraphs(summary: string | null): string[] {
-  if (!summary) return [];
-  return summary
-    .split('\n')
-    .map((line) => line.replace(/^・/, '').trim())
-    .filter((line) => line.length > 0)
-    .map((line) => (/[。．！？]$/.test(line) ? line : `${line}。`));
-}
 
 /** 要約が無いエントリの地の文。noteless の意味は digest.ts の定義に従う */
 function fallbackParagraph(entry: DigestEntry): string {
@@ -21,10 +12,11 @@ function fallbackParagraph(entry: DigestEntry): string {
 
 /**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
- * lede（前文）があればドロップキャップ付きの導入段落として組む
+ * lede（前文）があればドロップキャップ付きの導入段落として組み、
+ * 最終行（解釈）は本文から抜き出して囲み引用に大きく組む（Issue #57）
  */
 export function LeadArticle({ entry }: { entry: DigestEntry }) {
-  const paragraphs = summaryParagraphs(entry.summary);
+  const { paragraphs, pullquote } = composeLeadBody(entry.summary);
   return (
     <article>
       <h2 className={styles.leadHd}>
@@ -43,6 +35,7 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
         ) : (
           <p>{fallbackParagraph(entry)}</p>
         )}
+        {pullquote !== null && <div className={styles.pullquote}>{pullquote}</div>}
         {entry.summary !== null && <p className={styles.byline}>（観測員）</p>}
       </div>
     </article>
@@ -54,7 +47,6 @@ export function SecondArticle({ entry }: { entry: DigestEntry }) {
   const paragraphs = summaryParagraphs(entry.summary);
   return (
     <article className={styles.article}>
-      <span className={styles.kanban}>二番手</span>
       <h3 className={styles.smallHd}>
         <Link href={`/repos/${entry.owner}/${entry.repo}`}>
           {entry.headline ?? `${entry.repo}　${entry.tagName}`}

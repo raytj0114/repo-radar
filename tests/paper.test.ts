@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { DigestEntry } from '@/lib/digest';
 import {
   composeBriefs,
+  composeLeadBody,
   composeMarket,
   listSilent,
   paperDateFor,
   paperDateForDigestDay,
   pickFrontPage,
+  summaryParagraphs,
   weatherFor,
   type LatestSignal,
   type StarPoint,
@@ -134,6 +136,49 @@ describe('pickFrontPage', () => {
     expect(only.lead).not.toBeNull();
     expect(only.second).toBeNull();
     expect(pickFrontPage([]).lead).toBeNull();
+  });
+});
+
+describe('summaryParagraphs', () => {
+  it('行頭の「・」を落とし、句点で終わらない行には句点を補う', () => {
+    expect(summaryParagraphs('・要点A\n・要点B。\n要点C！')).toEqual([
+      '要点A。',
+      '要点B。',
+      '要点C！',
+    ]);
+  });
+
+  it('空行は落とし、nullと空文字は空になる', () => {
+    expect(summaryParagraphs('・要点A\n\n　\n・要点B')).toEqual(['要点A。', '要点B。']);
+    expect(summaryParagraphs(null)).toEqual([]);
+    expect(summaryParagraphs('')).toEqual([]);
+  });
+});
+
+describe('composeLeadBody', () => {
+  it('契約どおり3行なら、事実2行の段落と句点を落とした解釈行の囲みに組み分ける', () => {
+    const body = composeLeadBody('・既定値が反転した。\n・PPRが昇格した。\n・注意が要る。');
+    expect(body.paragraphs).toEqual(['既定値が反転した。', 'PPRが昇格した。']);
+    expect(body.pullquote).toBe('注意が要る');
+  });
+
+  it('全角ピリオド終わりの解釈行も見出し風に落とす', () => {
+    const body = composeLeadBody('・事実A．\n・事実B．\n・解釈である．');
+    expect(body.pullquote).toBe('解釈である');
+  });
+
+  it('行数が契約と合わなければ全行を段落に組む従来表示に倒す（最終行が解釈である保証がない）', () => {
+    const two = composeLeadBody('・事実A\n・事実B');
+    expect(two.paragraphs).toEqual(['事実A。', '事実B。']);
+    expect(two.pullquote).toBeNull();
+    // サルベージ経路（gemini/structured.ts）は行数を強制しないため4行以上もあり得る
+    const four = composeLeadBody('・A\n・B\n・C\n・D');
+    expect(four.paragraphs).toHaveLength(4);
+    expect(four.pullquote).toBeNull();
+  });
+
+  it('要約が無ければ空（一面側は着信のみの地の文に倒す）', () => {
+    expect(composeLeadBody(null)).toEqual({ paragraphs: [], pullquote: null });
   });
 });
 

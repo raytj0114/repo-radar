@@ -35,10 +35,19 @@ test.describe('紙面（トップ）', () => {
     await expect(page.getByRole('link', { name: lead.headline })).toBeVisible();
     await expect(page.getByText(lead.lede)).toBeVisible();
     await expect(page.getByText('【破壊的変更】')).toBeVisible();
-    // 二番手は別リポジトリの2件目
+    // 一面本文: 事実2行は段落、最終行（解釈）は囲み引用に句点を落として組む（Issue #57）。
+    // 囲みは厳密一致で見る——部分一致だと句点が残ったままの解釈行にもマッチし、
+    // 見出し風に落とす規則の回帰を検出できない（#40の「▲300 が ▲300※ にもマッチ」と同型）
+    const leadLines = lead.summary.split('\n').map((line) => line.replace(/^・/, ''));
+    await expect(page.getByText(leadLines[0])).toBeVisible();
+    await expect(page.locator('main [class*="pullquote"]')).toHaveText(
+      leadLines[2].replace(/。$/, '')
+    );
+    // 二番手は別リポジトリの2件目。位置を名乗る看板は紙面に存在しない（Issue #57）
     await expect(
       page.getByRole('link', { name: E2E_TODAY_DIGEST_ENTRIES[1].headline })
     ).toBeVisible();
+    await expect(page.getByText('二番手')).toHaveCount(0);
 
     // 短信: 一面・二番手で扱った銘柄（next.js / prisma）は載らず、他の最新信号が並ぶ。
     // モックは相対日付を返すため「着信（十三日前）」相当の行が常に存在する

@@ -294,22 +294,12 @@
   text-indent: 1em;
 }
 
-/* 連載（3px double罫で区切る。02モックの語彙。銘柄面のリリース履歴が使う） */
+/* 連載（3px double罫で区切る。02モックの語彙。銘柄面のリリース履歴が使う。
+   モックの本文2段組（.serial .body）は使う面ができたときに移植する */
 .serial {
   border-top: 3px double var(--ink);
   margin-top: 22px;
   padding-top: 12px;
-}
-.serialBody {
-  columns: 2;
-  column-gap: 26px;
-  column-rule: 1px solid var(--rule);
-  font-size: 13.5px;
-  text-align: justify;
-}
-.serialBody p {
-  margin: 0;
-  text-indent: 1em;
 }
 /* 次回予告・続き面の案内（右寄せの小活字） */
 .nextNote {
@@ -657,9 +647,6 @@
     padding-left: 0;
     border-top: 1px solid var(--rule);
     padding-top: 14px;
-  }
-  .serialBody {
-    columns: 1;
   }
 }
 @media (min-width: 761px) and (max-width: 980px) {

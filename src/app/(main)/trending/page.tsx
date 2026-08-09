@@ -142,7 +142,11 @@ export default async function TrendingPage({
   );
 }
 
-/** 言語の絞り込みをリンクの判子で組む。現在の絞り込みは押下済みの判子（stampOn）で示す */
+/**
+ * 言語の絞り込みをリンクの判子で組む。現在の絞り込みは押下済みの判子（stampOn）で示す。
+ * 奥付の「現在の面はリンクにしない」規約とは意図的に別扱い: これはナビでなく絞り込み状態で、
+ * 現在値もリンクのまま残す（aria-currentで現在地は伝わる）
+ */
 function LanguageStamp({ href, label, active }: { href: string; label: string; active: boolean }) {
   return (
     <Link

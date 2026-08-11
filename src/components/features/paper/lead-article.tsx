@@ -42,11 +42,16 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
   );
 }
 
-/** 二番手記事。一面より一回り小さい見出しで、右に短信を従える */
+/**
+ * 二番手記事。一面より一回り小さい見出しで、右に短信を従える。
+ * 欄名には銘柄の分野看板を掲げる（Issue #58。モック02-broadsheetの「データ基盤」の位置）。
+ * section が無い旧エントリは看板なしで組む＝欄単位の縮退で枠は崩さない
+ */
 export function SecondArticle({ entry }: { entry: DigestEntry }) {
   const paragraphs = summaryParagraphs(entry.summary);
   return (
     <article className={styles.article}>
+      {entry.section ? <span className={styles.kanban}>{entry.section}</span> : null}
       <h3 className={styles.smallHd}>
         <Link href={`/repos/${entry.owner}/${entry.repo}`}>
           {entry.headline ?? `${entry.repo}　${entry.tagName}`}

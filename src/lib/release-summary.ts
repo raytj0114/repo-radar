@@ -18,8 +18,9 @@ import { prisma } from '@/lib/prisma';
  * 生成元のリリース。プロンプト入力（`ReleaseSummarySource`）に、キャッシュキーと
  * 保存行の識別に使う owner / repo を加えたもの。すべてサーバーで取得したデータ
  * （クライアント入力ではない）。body が空のリリースは要約対象外なので、呼び出し側で弾いてから渡す。
+ * 近号の見出し（recentHeadlines）はこの関数がキャッシュから引くため、呼び出し側は渡さない。
  */
-export type EnsureReleaseSummaryInput = ReleaseSummarySource & {
+export type EnsureReleaseSummaryInput = Omit<ReleaseSummarySource, 'recentHeadlines'> & {
   owner: string;
   repo: string;
 };
@@ -36,11 +37,30 @@ export async function ensureReleaseSummary(
   const cached = await prisma.releaseSummary.findUnique({ where: { cacheKey } });
   if (cached) return { record: cached, generated: false };
 
+  // 同一リポジトリの近号の見出し（生成済みキャッシュ）を解釈行の文脈として渡す。
+  // キャッシュミス時だけの読み取りで、AI呼び出し回数は増えない（入力トークンが微増するのみ）。
+  // owner/repo 列は生のまま保存されるため、大文字小文字の割れに備えて insensitive で引く。
+  const recentRows = await prisma.releaseSummary.findMany({
+    where: {
+      owner: { equals: source.owner, mode: 'insensitive' },
+      repo: { equals: source.repo, mode: 'insensitive' },
+      headline: { not: null },
+      NOT: { cacheKey },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 3,
+    select: { tagName: true, headline: true },
+  });
+  const recentHeadlines = recentRows
+    .filter((row): row is { tagName: string; headline: string } => row.headline !== null)
+    .map((row) => ({ tagName: row.tagName, headline: row.headline }));
+
   const prompt = buildReleaseSummaryPrompt({
     fullName: source.fullName,
     tagName: source.tagName,
     name: source.name,
     body: source.body,
+    recentHeadlines,
   });
   const { data, text, model } = await generateStructured(prompt, {
     responseSchema: releaseSummaryResponseSchema,
@@ -57,6 +77,7 @@ export async function ensureReleaseSummary(
     headline: data?.headline ?? null,
     lede: data?.lede ?? null,
     hasBreaking: data?.hasBreaking ?? null,
+    section: data?.section ?? null,
     promptVersion: RELEASE_SUMMARY_PROMPT_VERSION,
     model,
   };

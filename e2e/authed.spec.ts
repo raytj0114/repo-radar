@@ -43,11 +43,13 @@ test.describe('紙面（トップ）', () => {
     await expect(page.locator('main [class*="pullquote"]')).toHaveText(
       leadLines[2].replace(/。$/, '')
     );
-    // 二番手は別リポジトリの2件目。位置を名乗る看板は紙面に存在しない（Issue #57）
+    // 二番手は別リポジトリの2件目。位置を名乗る看板は紙面に存在しない（Issue #57）が、
+    // 銘柄の分野を名乗る看板は掲げる（Issue #58。シードの section = データ基盤）
     await expect(
       page.getByRole('link', { name: E2E_TODAY_DIGEST_ENTRIES[1].headline })
     ).toBeVisible();
     await expect(page.getByText('二番手')).toHaveCount(0);
+    await expect(page.locator('main [class*="kanban"]', { hasText: 'データ基盤' })).toBeVisible();
 
     // 短信: 一面・二番手で扱った銘柄（next.js / prisma）は載らず、他の最新信号が並ぶ。
     // モックは相対日付を返すため「着信（十三日前）」相当の行が常に存在する

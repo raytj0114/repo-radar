@@ -6,8 +6,10 @@ import { env } from '@/lib/env';
 
 const BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
-// プライマリが失敗し続けたらフォールバックモデルへ切り替える
-const MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'] as const;
+// プライマリが失敗し続けたらフォールバックモデルへ切り替える。
+// 主モデルは #58 のA/B比較で裁定（機械チェック全OKは3.6-flashのみ・安定版・月額誤差）。
+// フォールバックは旧主モデルの2.5-flash（liteは紙面の文体契約をほぼ守れないため外した）
+const MODELS = ['gemini-3.6-flash', 'gemini-2.5-flash'] as const;
 const MAX_ATTEMPTS_PER_MODEL = 2;
 const RETRY_BASE_DELAY_MS = 300;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -36,9 +38,23 @@ const envelopeSchema = z.object({
 
 const BASE_GENERATION_CONFIG = {
   temperature: 0.2,
-  maxOutputTokens: 1024,
-  thinkingConfig: { thinkingBudget: 0 },
 } as const;
+
+/**
+ * 思考設定と出力上限はモデル世代で指定方法が異なるため、モデルごとに組む。
+ * - 2.5系: `thinkingBudget: 0` で思考をオフにする（従来どおり）
+ * - 3系: thinkingBudget は使えず `thinkingLevel` で指定する（pro系に minimal は無い）。
+ *   思考トークンの分だけ出力上限も広げる
+ */
+function perModelGenerationConfig(model: string): Record<string, unknown> {
+  if (model.startsWith('gemini-2.5')) {
+    return { maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } };
+  }
+  return {
+    maxOutputTokens: 2048,
+    thinkingConfig: { thinkingLevel: model.includes('-pro') ? 'low' : 'minimal' },
+  };
+}
 
 /**
  * 生成テキストの検証結果。
@@ -61,13 +77,14 @@ function delay(ms: number): Promise<void> {
 async function generate<T>(
   prompt: string,
   generationConfig: Record<string, unknown>,
-  validate: (text: string) => GenerationValidation<T>
+  validate: (text: string) => GenerationValidation<T>,
+  models: readonly string[] = MODELS
 ): Promise<{ value: T | null; text: string; model: string }> {
   let lastStatus = 0;
   /** 検証は通らなかったが保存はできる出力（最後に得られたもの） */
   let degraded: { text: string; model: string } | null = null;
 
-  for (const model of MODELS) {
+  for (const model of models) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt++) {
       let res: Response;
       try {
@@ -79,7 +96,7 @@ async function generate<T>(
           },
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
-            generationConfig,
+            generationConfig: { ...generationConfig, ...perModelGenerationConfig(model) },
           }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
           cache: 'no-store',
@@ -164,6 +181,8 @@ export async function generateStructured<T>(
   options: {
     responseSchema: Record<string, unknown>;
     validate: (text: string) => GenerationValidation<T>;
+    /** モデル配列の上書き（サンプラのA/B比較用）。本番経路は既定のMODELSを使う */
+    models?: readonly string[];
   }
 ): Promise<{ data: T | null; text: string; model: string }> {
   const { value, text, model } = await generate(
@@ -173,7 +192,8 @@ export async function generateStructured<T>(
       responseMimeType: 'application/json',
       responseSchema: options.responseSchema,
     },
-    options.validate
+    options.validate,
+    options.models ?? MODELS
   );
   return { data: value, text, model };
 }

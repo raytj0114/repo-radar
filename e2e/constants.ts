@@ -193,6 +193,9 @@ export const E2E_TODAY_DIGEST_ENTRIES = [
     publishedAt: '2026-08-02T01:00:00Z',
     headline: 'TypedSQL、複数スキーマへ',
     lede: 'Prismaは7.4.0でTypedSQLのマルチスキーマ対応を果たした。',
+    // 二番手の分野看板（Issue #58）。モック02-broadsheetと同じ「データ基盤」で組版を検証する。
+    // 一面（1件目）には看板を出さないため section を持たせず、欠落の後方互換も同時に踏む
+    section: 'データ基盤',
     summary:
       '・TypedSQLがマルチスキーマ構成に対応した。\n・接続プール枯渇時の診断ログが詳細になった。\n・複数データベースを跨ぐ現場の型安全が一段進んだ。',
     hasBreaking: false,

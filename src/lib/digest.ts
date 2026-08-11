@@ -52,6 +52,8 @@ export const digestEntrySchema = z.object({
   headline: z.string().nullable(),
   /** 前文（一面トップの導入文）。#31で追加したためoptional。欠落した旧エントリは前文なしで組む */
   lede: z.string().nullable().optional(),
+  /** 分野看板（二番手記事の欄名）。#58で追加したためoptional。欠落した旧エントリは看板なしで組む */
+  section: z.string().nullable().optional(),
   summary: z.string().nullable(),
   hasBreaking: z.boolean().nullable(),
   noteless: z.boolean().optional(),
@@ -67,7 +69,7 @@ function repoKeyOf(owner: string, name: string): string {
 }
 
 type FavoriteRepoRef = Pick<FavoriteRepo, 'owner' | 'name' | 'fullName'>;
-type SummaryRef = Pick<ReleaseSummary, 'summary' | 'headline' | 'lede' | 'hasBreaking'>;
+type SummaryRef = Pick<ReleaseSummary, 'summary' | 'headline' | 'lede' | 'hasBreaking' | 'section'>;
 
 /**
  * 1ユーザー分の朝刊エントリを組み立てる（純関数・LLM呼び出しなし）。
@@ -102,6 +104,7 @@ export function assembleDigestEntries(
         publishedAt: release.published_at,
         headline: summary?.headline ?? null,
         lede: summary?.lede ?? null,
+        section: summary?.section ?? null,
         summary: summary?.summary ?? null,
         hasBreaking: summary?.hasBreaking ?? null,
         noteless: !release.body || release.body.trim() === '',
@@ -138,6 +141,7 @@ function entryEquals(a: DigestEntry, b: DigestEntry): boolean {
     a.publishedAt === b.publishedAt &&
     a.headline === b.headline &&
     (a.lede ?? null) === (b.lede ?? null) &&
+    (a.section ?? null) === (b.section ?? null) &&
     a.summary === b.summary &&
     a.hasBreaking === b.hasBreaking &&
     (a.noteless ?? null) === (b.noteless ?? null)

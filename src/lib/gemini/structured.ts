@@ -5,11 +5,32 @@ import type { GenerationValidation } from '@/lib/gemini/client';
 // 純粋関数のみ。Gemini呼び出し回数を増やさずに構造を得るため、
 // 検証失敗時は client.ts の既存リトライ枠の内側で再試行され、最後はテキストのみへ縮退する。
 
-/** プロンプト世代。1 = 構造化以前のプレーンテキスト3行 / 2 = 構造化JSON / 3 = 新聞常体（読点区切りの見出し・最終行は解釈） */
-export const RELEASE_SUMMARY_PROMPT_VERSION = 3;
+/**
+ * プロンプト世代。1 = 構造化以前のプレーンテキスト3行 / 2 = 構造化JSON /
+ * 3 = 新聞常体（読点区切りの見出し・最終行は解釈） /
+ * 4 = 前文の書き起こし規則（和字・定型禁止）・近号文脈・分野看板（section）
+ */
+export const RELEASE_SUMMARY_PROMPT_VERSION = 4;
 
 /** 要点の行数。プロンプト・responseSchema・Zod検証で同じ値を使う */
 export const SUMMARY_LINE_COUNT = 3;
+
+/**
+ * 分野看板の許可リスト。プロンプト・responseSchema・Zod・サンプラ・テストの単一ソース。
+ * 字間0.35emの白抜き看板（.kanban）に収まる短い和語で揃える（既存看板は2〜6字）。
+ */
+export const RELEASE_SECTIONS = [
+  'ビルド基盤',
+  'データ基盤',
+  'テスト',
+  'フレームワーク',
+  'セキュリティ',
+  'ツール',
+  '実行環境',
+] as const;
+
+/** どの分野にも当てはまらないときにモデルへ選ばせる逃げ道。保存時は null に縮退する（看板を捏造しない） */
+export const SECTION_NONE = 'その他';
 
 const BULLET = '・';
 
@@ -29,9 +50,10 @@ export const releaseSummaryResponseSchema = {
       maxItems: SUMMARY_LINE_COUNT,
     },
     hasBreaking: { type: 'BOOLEAN' },
+    section: { type: 'STRING', enum: [...RELEASE_SECTIONS, SECTION_NONE] },
   },
-  required: ['headline', 'lede', 'lines', 'hasBreaking'],
-  propertyOrdering: ['headline', 'lede', 'lines', 'hasBreaking'],
+  required: ['headline', 'lede', 'lines', 'hasBreaking', 'section'],
+  propertyOrdering: ['headline', 'lede', 'lines', 'hasBreaking', 'section'],
 } as const;
 
 export const structuredReleaseSummarySchema = z.object({
@@ -39,6 +61,16 @@ export const structuredReleaseSummarySchema = z.object({
   lede: z.string().trim().min(1).max(400),
   lines: z.array(z.string().trim().min(1)).length(SUMMARY_LINE_COUNT),
   hasBreaking: z.boolean(),
+  // 許可リスト外（「その他」含む）は検証失敗ではなく null へ縮退させる。
+  // リトライ枠を消費させないための設計（縮退は看板なし表示で吸収する）。
+  section: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .transform((value) =>
+      value != null && (RELEASE_SECTIONS as readonly string[]).includes(value) ? value : null
+    ),
 });
 
 export type StructuredReleaseSummary = z.infer<typeof structuredReleaseSummarySchema>;

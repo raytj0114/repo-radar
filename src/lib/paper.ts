@@ -1,6 +1,7 @@
 import type { DigestEntry } from '@/lib/digest';
 import { digestDayOf, digestWindowFor, WINDOW_END_HOUR_UTC } from '@/lib/digest-window';
 import { formatSilenceSpanJa, toKanjiNumber } from '@/lib/format';
+import { SUMMARY_LINE_COUNT } from '@/lib/gemini/structured';
 import { normalizeFullName } from '@/lib/repo-key';
 
 // 紙面（Issue #31）の編集ロジック。すべて純関数で、GitHub/DB/AIには触れない。
@@ -122,6 +123,39 @@ export function pickFrontPage(entries: readonly DigestEntry[]): FrontPage {
   if (lead) featuredRepoKeys.add(paperRepoKey(lead.owner, lead.repo));
   if (second) featuredRepoKeys.add(paperRepoKey(second.owner, second.repo));
   return { lead, second, featuredRepoKeys };
+}
+
+/** 要約（・区切りの複数行）を記事の段落に起こす。行頭の「・」を落とし、句点で結ぶ */
+export function summaryParagraphs(summary: string | null): string[] {
+  if (!summary) return [];
+  return summary
+    .split('\n')
+    .map((line) => line.replace(/^・/, '').trim())
+    .filter((line) => line.length > 0)
+    .map((line) => (/[。．！？]$/.test(line) ? line : `${line}。`));
+}
+
+export type LeadBody = {
+  /** 事実の段落。契約の形が崩れていた要約は全行がここに載る（従来表示） */
+  paragraphs: string[];
+  /** 囲み引用に組む解釈行（末尾の句点を落とした見出し風）。組めないときは null */
+  pullquote: string | null;
+};
+
+/**
+ * 一面トップの本文を「事実の段落 + 最終行（解釈）の囲み引用」に組み分ける（Issue #57）。
+ * promptVersion 3 の契約（事実2行+解釈1行）が保たれているとき＝行数がちょうど
+ * SUMMARY_LINE_COUNT のときだけ最終行を抜き出す。行数が合わなければ「最終行が解釈である」
+ * 保証も崩れているため、全行を段落に組む従来表示へ倒す（サルベージ経路は行数を強制しない）。
+ * 抜き出しは見出し風に末尾の句点を落とす（短信欄と同じ作法。2026-08-11のユーザー裁定）
+ */
+export function composeLeadBody(summary: string | null): LeadBody {
+  const lines = summaryParagraphs(summary);
+  if (lines.length !== SUMMARY_LINE_COUNT) return { paragraphs: lines, pullquote: null };
+  return {
+    paragraphs: lines.slice(0, -1),
+    pullquote: lines[lines.length - 1].replace(/[。．]+$/, ''),
+  };
 }
 
 /**

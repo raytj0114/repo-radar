@@ -165,7 +165,9 @@ export function e2eDigestDay(dayOffset = 0, now = new Date()): string {
  * global-setupとテスト実行の間に21:00 UTC境界を跨いでも一面が休載にならないため。
  * 1件目（破壊的変更・headline/lede付き）が一面、2件目が二番手に選ばれる想定
  * （src/lib/paper.ts の pickFrontPage の決定則）。
- * 文言は E2E_DIGEST_ENTRIES（2026-07-02の履歴シード）と重複させない
+ * 文言は E2E_DIGEST_ENTRIES（2026-07-02の履歴シード）と重複させない。
+ * summary は promptVersion 3 の保存形式（行頭「・」・句点で終わる完全文・最終行は解釈）。
+ * 一面は最終行を囲み引用に組むため（Issue #57）、この形が崩れると囲みの検証が回らない
  */
 export const E2E_TODAY_DIGEST_ENTRIES = [
   {
@@ -177,7 +179,8 @@ export const E2E_TODAY_DIGEST_ENTRIES = [
     publishedAt: '2026-08-02T03:00:00Z',
     headline: 'キャッシュ既定、静かに反転',
     lede: '米Vercel社は未明、v16.4.0を公開した。ビルドキャッシュの既定値を反転させる変更が柱である。',
-    summary: '・ビルドキャッシュの既定値を反転\n・PPRの安定化\n・画像最適化を高速化',
+    summary:
+      '・ビルドキャッシュの既定値が反転し、全ビルドで有効になった。\n・PPRが安定版へ昇格した。\n・独自キャッシュ戦略を組む現場では二重化に注意が要る。',
     hasBreaking: true,
     noteless: false,
   },
@@ -190,7 +193,8 @@ export const E2E_TODAY_DIGEST_ENTRIES = [
     publishedAt: '2026-08-02T01:00:00Z',
     headline: 'TypedSQL、複数スキーマへ',
     lede: 'Prismaは7.4.0でTypedSQLのマルチスキーマ対応を果たした。',
-    summary: '・TypedSQLがマルチスキーマ対応\n・診断ログを増強\n・接続プールの既定値を調整',
+    summary:
+      '・TypedSQLがマルチスキーマ構成に対応した。\n・接続プール枯渇時の診断ログが詳細になった。\n・複数データベースを跨ぐ現場の型安全が一段進んだ。',
     hasBreaking: false,
     noteless: false,
   },

@@ -183,6 +183,11 @@ test.describe('縮刷版', () => {
     await expect(page.getByText('二〇二六年七月二日')).toHaveCount(1); // 旧形式（帰属7/1）の発行朝のみ
     // 冒頭の総括はルールベース生成（シードの3エントリと対応）
     await expect(page.getByText('3リポジトリ・3リリース（うち破壊的変更1件）')).toBeVisible();
+    // 記事の並びに columnBody の地の文字下げ（1em）が漏れない（1行目だけ右にずれる乱れの回帰ガード）
+    await expect(page.getByText('3リポジトリ・3リリース（うち破壊的変更1件）')).toHaveCSS(
+      'text-indent',
+      '0px'
+    );
     // AIの見出しと破壊的変更の標（一面と同じ【破壊的変更】表記）。
     // 当日の朝刊シード（E2E_TODAY_DIGEST_ENTRIES）にも破壊的変更・同一リポジトリの
     // リンクが含まれるため、first()で厳密モード違反を避ける
@@ -200,11 +205,18 @@ test.describe('縮刷版', () => {
     assertNoConsoleErrors();
   });
 
-  test('旧形式（contentのみ）の号が表示され、組版中の案内は出ない', async ({ page }) => {
+  test('直近三号より古い号は綴じられ、開くと旧形式（contentのみ）も表示される', async ({
+    page,
+  }) => {
     const assertNoConsoleErrors = watchConsoleErrors(page);
     await page.goto('/digest');
 
+    // シードは4号（翌日窓・当日窓・7/2・7/1）。4号目の旧形式（帰属7/1=発行朝7/2）は
+    // 目次の一行に畳まれており、本文はまだ見えない
+    await expect(page.getByText(E2E_DIGEST.content)).toBeHidden();
+    await page.locator('summary').filter({ hasText: '二〇二六年七月二日' }).click();
     await expect(page.getByText(E2E_DIGEST.content)).toBeVisible();
+
     // 当日分の朝刊をシードしている（紙面の一面検証用）ため、組版中の帯は出ない。
     // 帯側の分岐（hasToday）はユニットテスト相当の判定式が単純なため、ここでは不在のみ見る
     await expect(page.getByText('本日の朝刊は組版中')).toBeHidden();

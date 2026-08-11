@@ -9,7 +9,8 @@ import { formatDateJa } from '@/lib/format';
  */
 export function DigestEntryList({ entries }: { entries: DigestEntry[] }) {
   return (
-    <div>
+    // noIndent: columnBody の地の文字下げ（コラム用）を記事の並びに掛けない
+    <div className={styles.noIndent}>
       <p className={styles.fieldNote}>{composeDigestOverview(entries)}</p>
       <ol className={styles.tanshin}>
         {entries.map((entry) => (

@@ -5,7 +5,7 @@ import { Colophon } from '@/components/features/paper/colophon';
 import { MenMasthead } from '@/components/features/paper/men-masthead';
 import paperStyles from '@/components/features/paper/paper.module.css';
 import { auth } from '@/lib/auth';
-import { digestEntriesSchema, type DigestEntry } from '@/lib/digest';
+import { composeDigestOverview, digestEntriesSchema, type DigestEntry } from '@/lib/digest';
 import { formatDateKanjiJa, toKanjiDigits } from '@/lib/format';
 import { paperDateFor, paperDateForDigestDay } from '@/lib/paper';
 import { prisma } from '@/lib/prisma';
@@ -17,6 +17,12 @@ export const metadata: Metadata = {
 
 const DIGEST_HISTORY_LIMIT = 30;
 
+/**
+ * 開いたまま綴じる号数。これより古い号は目次の一行（details）に畳み、押すと開く（合本）。
+ * フラットに30号を縦に連ねると一枚が長くなりすぎる（Issue #41 マージ後のユーザー裁定）
+ */
+const OPEN_ISSUE_COUNT = 3;
+
 /** entries（朝刊形式）を検証して取り出す。旧形式・不正な形は null（contentのテキスト表示へ） */
 function parseEntries(entries: unknown): DigestEntry[] | null {
   if (entries === null || entries === undefined) return null;
@@ -25,7 +31,8 @@ function parseEntries(entries: unknown): DigestEntry[] | null {
 }
 
 /**
- * 縮刷版（Issue #41）: 過去号のアーカイブ組版。各号を朱の縦帯（第N号）で綴じる。
+ * 縮刷版（Issue #41）: 過去号のアーカイブ組版。直近 `OPEN_ISSUE_COUNT` 号は
+ * 朱の縦帯（第N号）付きで開いたまま、それ以前は目次の一行（details）に畳む合本。
  * 号の日付は**発行朝**（帰属日の翌朝6:00 JST = `paperDateForDigestDay`）で刷る。
  * 帰属日（DB `date` 列）の直刷りは一面の日付と1日ずれて見えていた（#41で修正）。
  *
@@ -77,27 +84,44 @@ export default async function DigestPage() {
               const issue = paperDateForDigestDay(digest.date.toISOString().slice(0, 10));
               const entries = parseEntries(digest.entries);
               const noRule = hasToday && index === 0;
+              const issueNumberLabel = `第${toKanjiDigits(issue.issueNumber)}号`;
+              const issueBody = entries ? (
+                <DigestEntryList entries={entries} />
+              ) : (
+                <p className={paperStyles.preLine}>{digest.content}</p>
+              );
               return (
                 <section
                   key={digest.id}
                   className={`${paperStyles.section} ${noRule ? paperStyles.noRule : ''}`}
                 >
-                  <article className={paperStyles.columnBox}>
-                    <div className={paperStyles.tate} aria-hidden="true">
-                      第{toKanjiDigits(issue.issueNumber)}号
-                    </div>
-                    <div className={paperStyles.columnBody}>
-                      <h2 className={paperStyles.smallHd}>
-                        {formatDateKanjiJa(issue.issuedAtIso)}
-                        <small>第{toKanjiDigits(issue.issueNumber)}号（朝六時発行）</small>
-                      </h2>
-                      {entries ? (
-                        <DigestEntryList entries={entries} />
-                      ) : (
-                        <p className={paperStyles.preLine}>{digest.content}</p>
-                      )}
-                    </div>
-                  </article>
+                  {index < OPEN_ISSUE_COUNT ? (
+                    <article className={paperStyles.columnBox}>
+                      <div className={paperStyles.tate} aria-hidden="true">
+                        {issueNumberLabel}
+                      </div>
+                      <div className={paperStyles.columnBody}>
+                        <h2 className={paperStyles.smallHd}>
+                          {formatDateKanjiJa(issue.issuedAtIso)}
+                          <small>{issueNumberLabel}（朝六時発行）</small>
+                        </h2>
+                        {issueBody}
+                      </div>
+                    </article>
+                  ) : (
+                    <details className={paperStyles.toji}>
+                      <summary>
+                        {formatDateKanjiJa(issue.issuedAtIso)}　{issueNumberLabel}
+                        {entries && <small>{composeDigestOverview(entries)}</small>}
+                      </summary>
+                      <article className={paperStyles.columnBox}>
+                        <div className={paperStyles.tate} aria-hidden="true">
+                          {issueNumberLabel}
+                        </div>
+                        <div className={paperStyles.columnBody}>{issueBody}</div>
+                      </article>
+                    </details>
+                  )}
                 </section>
               );
             })}

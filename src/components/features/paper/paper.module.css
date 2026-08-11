@@ -293,6 +293,33 @@
   margin: 0;
   text-indent: 1em;
 }
+/* 記事の並びは字下げしない（columnBody の地の文字下げを打ち消す。縮刷版の号内で使う）。
+   字下げは一段落目だけに効くため、箇条書きや見出し・注記に掛かると
+   「1行目だけ右にずれる」「フォントサイズ依存で字下げ幅が揃わない」乱れになる */
+.noIndent p {
+  text-indent: 0;
+}
+
+/* 綴じた号（縮刷版の合本）。直近以外の号は目次の一行に畳み、開くと本文が現れる */
+.toji summary {
+  cursor: pointer;
+  font-family: var(--gothic);
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: 0.05em;
+}
+.toji summary::marker {
+  color: var(--shu);
+}
+.toji summary small {
+  font-weight: 400;
+  font-size: 10.5px;
+  margin-left: 0.75em;
+  letter-spacing: 0.08em;
+}
+.toji[open] summary {
+  margin-bottom: 8px;
+}
 
 /* 連載（3px double罫で区切る。02モックの語彙。銘柄面のリリース履歴が使う。
    モックの本文2段組（.serial .body）は使う面ができたときに移植する */

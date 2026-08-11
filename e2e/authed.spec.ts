@@ -33,6 +33,15 @@ test.describe('紙面（トップ）', () => {
     // 決定則（破壊的変更優先）で選ばれ、headline・lede・【破壊的変更】が組まれる
     const lead = E2E_TODAY_DIGEST_ENTRIES[0];
     await expect(page.getByRole('link', { name: lead.headline })).toBeVisible();
+    // 脇の刷り込み行のリンク規約（#58追補）: 銘柄名は銘柄面へ、リリース番号は原典（GitHubのリリース）へ
+    await expect(page.getByRole('link', { name: lead.fullName, exact: true })).toHaveAttribute(
+      'href',
+      `/repos/${lead.owner}/${lead.repo}`
+    );
+    await expect(page.getByRole('link', { name: lead.tagName, exact: true })).toHaveAttribute(
+      'href',
+      `https://github.com/${lead.owner}/${lead.repo}/releases/tag/${encodeURIComponent(lead.tagName)}`
+    );
     await expect(page.getByText(lead.lede)).toBeVisible();
     await expect(page.getByText('【破壊的変更】')).toBeVisible();
     // 一面本文: 事実2行は段落、最終行（解釈）は囲み引用に句点を落として組む（Issue #57）。

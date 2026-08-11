@@ -24,8 +24,9 @@ describe('env', () => {
     for (const key of [...Object.keys(VALID_ENV), 'SKIP_ENV_VALIDATION']) {
       vi.stubEnv(key, '');
     }
-    // 任意変数は「空文字」ではなく「未設定」が既定。空文字だとURL検証に落ちてしまう
+    // 任意変数は「空文字」ではなく「未設定」が既定。空文字だと検証に落ちてしまう
     vi.stubEnv('AUTH_REDIRECT_PROXY_URL', undefined);
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined);
   });
 
   afterEach(() => {
@@ -67,6 +68,15 @@ describe('env', () => {
     const env = await importEnv();
     expect(env.AUTH_REDIRECT_PROXY_URL).toBeUndefined();
     expect(env.AUTH_SECRET).toBe(VALID_ENV.AUTH_SECRET);
+  });
+
+  it('ANTHROPIC_API_KEY は任意（モデル比較ベンチ専用。未設定でも他の変数を読める）', async () => {
+    for (const [key, value] of Object.entries(VALID_ENV)) {
+      vi.stubEnv(key, value);
+    }
+    const env = await importEnv();
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(env.GOOGLE_GEMINI_API_KEY).toBe(VALID_ENV.GOOGLE_GEMINI_API_KEY);
   });
 
   // ダッシュボードへの貼り付けで実際に混入した2パターン（Issue #54）。

@@ -6,6 +6,7 @@ import { UnauthorizedError } from '@/lib/require-session';
 const {
   authMock,
   findUniqueMock,
+  findManyMock,
   upsertMock,
   fetchRepositoryMock,
   fetchReleaseByTagMock,
@@ -13,6 +14,7 @@ const {
 } = vi.hoisted(() => ({
   authMock: vi.fn(),
   findUniqueMock: vi.fn(),
+  findManyMock: vi.fn(),
   upsertMock: vi.fn(),
   fetchRepositoryMock: vi.fn(),
   fetchReleaseByTagMock: vi.fn(),
@@ -22,7 +24,9 @@ const {
 vi.mock('@/lib/auth', () => ({ auth: authMock }));
 
 vi.mock('@/lib/prisma', () => ({
-  prisma: { releaseSummary: { findUnique: findUniqueMock, upsert: upsertMock } },
+  prisma: {
+    releaseSummary: { findUnique: findUniqueMock, findMany: findManyMock, upsert: upsertMock },
+  },
 }));
 
 // エラークラスは実物を保ち、fetch系のみモックする
@@ -44,6 +48,7 @@ const STRUCTURED = {
   lede: 'ビルドの既定がTurbopackに切り替わった。',
   lines: ['Turbopackが既定に', 'PPRが安定版に', '画像最適化のメモリを削減'],
   hasBreaking: true,
+  section: 'フレームワーク',
 };
 
 const SUMMARY_TEXT = '・Turbopackが既定に\n・PPRが安定版に\n・画像最適化のメモリを削減';
@@ -66,6 +71,8 @@ beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   authMock.mockResolvedValue({ user: { id: 'user_1' } });
   findUniqueMock.mockResolvedValue(null);
+  // 近号見出しの文脈クエリ（#58）。既定は近号なし
+  findManyMock.mockResolvedValue([]);
   fetchRepositoryMock.mockResolvedValue(REPO);
   fetchReleaseByTagMock.mockResolvedValue(RELEASE);
   generateStructuredMock.mockResolvedValue({
@@ -148,11 +155,37 @@ describe('getReleaseSummary', () => {
           headline: 'Turbopack既定化',
           lede: 'ビルドの既定がTurbopackに切り替わった。',
           hasBreaking: true,
+          section: 'フレームワーク',
           promptVersion: RELEASE_SUMMARY_PROMPT_VERSION,
           model: 'gemini-2.5-flash',
         }),
       })
     );
+  });
+
+  it('同一リポジトリの近号見出しを引き、文脈としてプロンプトに載せる（#58）', async () => {
+    findManyMock.mockResolvedValue([
+      { tagName: 'v16.1.0', headline: 'Turbopackキャッシュ、既定を反転' },
+      { tagName: 'v16.0.0', headline: 'App Router、実験機能を整理' },
+    ]);
+
+    await getReleaseSummary(INPUT);
+
+    // 自分自身のキーを除外し、生成済み（headlineあり）の直近3件だけを引く
+    expect(findManyMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          headline: { not: null },
+          NOT: { cacheKey: 'vercel/next.js@v16.2.0' },
+        }),
+        orderBy: { createdAt: 'desc' },
+        take: 3,
+      })
+    );
+    const prompt = generateStructuredMock.mock.calls[0][0];
+    expect(prompt).toContain('参考: 同じリポジトリの近号の見出し');
+    expect(prompt).toContain('- v16.1.0「Turbopackキャッシュ、既定を反転」');
+    expect(prompt).toContain('- v16.0.0「App Router、実験機能を整理」');
   });
 
   it('構造化に失敗したらテキストのみで縮退保存する', async () => {
@@ -178,6 +211,7 @@ describe('getReleaseSummary', () => {
           headline: null,
           lede: null,
           hasBreaking: null,
+          section: null,
           promptVersion: RELEASE_SUMMARY_PROMPT_VERSION,
         }),
       })

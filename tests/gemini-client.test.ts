@@ -40,11 +40,11 @@ describe('generateText', () => {
     const { generateText } = await importClient();
     fetchMock.mockResolvedValue(fakeResponse(successBody('・要約1\n・要約2\n・要約3')));
     const result = await generateText('prompt');
-    expect(result).toEqual({ text: '・要約1\n・要約2\n・要約3', model: 'gemini-2.5-flash' });
+    expect(result).toEqual({ text: '・要約1\n・要約2\n・要約3', model: 'gemini-3.6-flash' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent'
     );
     expect(init.headers['x-goog-api-key']).toBe('test-gemini-key');
   });
@@ -55,7 +55,7 @@ describe('generateText', () => {
       .mockResolvedValueOnce(fakeResponse({ error: 'rate limited' }, 429))
       .mockResolvedValueOnce(fakeResponse(successBody('要約')));
     const result = await generateText('prompt');
-    expect(result.model).toBe('gemini-2.5-flash');
+    expect(result.model).toBe('gemini-3.6-flash');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -66,7 +66,7 @@ describe('generateText', () => {
       .mockResolvedValueOnce(fakeResponse({ error: 'boom' }, 500))
       .mockResolvedValueOnce(fakeResponse(successBody('フォールバック要約')));
     const result = await generateText('prompt');
-    expect(result).toEqual({ text: 'フォールバック要約', model: 'gemini-2.5-flash-lite' });
+    expect(result).toEqual({ text: 'フォールバック要約', model: 'gemini-2.5-flash' });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
@@ -103,7 +103,7 @@ describe('generateText', () => {
       .mockResolvedValueOnce(fakeResponse(successBody('   ')))
       .mockResolvedValueOnce(fakeResponse(successBody('要約')));
     const result = await generateText('prompt');
-    expect(result).toEqual({ text: '要約', model: 'gemini-2.5-flash' });
+    expect(result).toEqual({ text: '要約', model: 'gemini-3.6-flash' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -113,7 +113,7 @@ describe('generateText', () => {
       .mockResolvedValueOnce(fakeResponse({ error: 'bad key' }, 400))
       .mockResolvedValueOnce(fakeResponse(successBody('要約')));
     const result = await generateText('prompt');
-    expect(result.model).toBe('gemini-2.5-flash-lite');
+    expect(result.model).toBe('gemini-2.5-flash');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
@@ -136,12 +136,52 @@ describe('generateStructured', () => {
     expect(result).toEqual({
       data: '見出し',
       text: '{"value":"見出し"}',
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.6-flash',
     });
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.generationConfig.responseMimeType).toBe('application/json');
     expect(body.generationConfig.responseSchema).toEqual(responseSchema);
+    // 3系の主モデルは thinkingBudget が使えないため thinkingLevel で思考を最小化し、
+    // 思考分の出力上限も広げる
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'minimal' });
+    expect(body.generationConfig.maxOutputTokens).toBe(2048);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('modelsオプションで既定のモデル配列を上書きできる（サンプラのA/B用）', async () => {
+    const { generateStructured } = await importClient();
+    fetchMock.mockResolvedValue(fakeResponse(successBody('{"value":"見出し"}')));
+
+    const result = await generateStructured('prompt', {
+      responseSchema: { type: 'OBJECT' },
+      validate: (text: string) => ({ ok: true, value: text }),
+      models: ['gemini-2.5-flash'],
+    });
+
+    expect(result.model).toBe('gemini-2.5-flash');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    );
+    // 2.5系は従来どおり thinkingBudget: 0 で思考をオフにする
+    const body = JSON.parse(init.body);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(body.generationConfig.maxOutputTokens).toBe(1024);
+  });
+
+  it('3系のpro系モデルには minimal が無いため thinkingLevel: low を送る', async () => {
+    const { generateStructured } = await importClient();
+    fetchMock.mockResolvedValue(fakeResponse(successBody('{"value":"見出し"}')));
+
+    await generateStructured('prompt', {
+      responseSchema: { type: 'OBJECT' },
+      validate: (text: string) => ({ ok: true, value: text }),
+      models: ['gemini-3.1-pro-preview'],
+    });
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'low' });
   });
 
   it('検証に失敗したら作り直し、成功した出力を返す', async () => {
@@ -168,7 +208,7 @@ describe('generateStructured', () => {
     expect(result).toEqual({
       data: null,
       text: '・要約1\n・要約2',
-      model: 'gemini-2.5-flash-lite',
+      model: 'gemini-2.5-flash',
     });
     // 2モデル × 2試行。構造化しても上限は変わらない
     expect(fetchMock).toHaveBeenCalledTimes(4);

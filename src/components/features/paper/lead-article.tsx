@@ -10,6 +10,28 @@ function fallbackParagraph(entry: DigestEntry): string {
     : '要約は組版に間に合わなかった。明朝の版までに補われる見込みである。';
 }
 
+/** リリースの原典（GitHubのリリースページ）。銘柄面のリリース行と同じ行き先の規約 */
+function releaseUrl(entry: DigestEntry): string {
+  return `https://github.com/${entry.owner}/${entry.repo}/releases/tag/${encodeURIComponent(entry.tagName)}`;
+}
+
+/**
+ * 見出し脇の刷り込み行。紙面のリンク規約に従い、銘柄名は銘柄面へ（短信・相場・沈黙と同じ）、
+ * リリース番号は原典＝GitHubのリリースへ（銘柄面のリリース行と同じ）それぞれ結ぶ
+ */
+function ArticleSub({ entry }: { entry: DigestEntry }) {
+  return (
+    <>
+      <Link href={`/repos/${entry.owner}/${entry.repo}`}>{entry.fullName}</Link>
+      {'　'}
+      <a href={releaseUrl(entry)} target="_blank" rel="noopener noreferrer">
+        {entry.tagName}
+      </a>
+      {entry.hasBreaking === true && <span className={styles.breaking}>　【破壊的変更】</span>}
+    </>
+  );
+}
+
 /**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
  * lede（前文）があればドロップキャップ付きの導入段落として組み、
@@ -25,8 +47,7 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
         </Link>
       </h2>
       <p className={styles.leadSub}>
-        {entry.fullName}　{entry.tagName}
-        {entry.hasBreaking === true && <span className={styles.breaking}>　【破壊的変更】</span>}
+        <ArticleSub entry={entry} />
       </p>
       <div className={styles.leadBody}>
         {entry.lede ? <p className={styles.lede}>{entry.lede}</p> : null}
@@ -42,18 +63,22 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
   );
 }
 
-/** 二番手記事。一面より一回り小さい見出しで、右に短信を従える */
+/**
+ * 二番手記事。一面より一回り小さい見出しで、右に短信を従える。
+ * 欄名には銘柄の分野看板を掲げる（Issue #58。モック02-broadsheetの「データ基盤」の位置）。
+ * section が無い旧エントリは看板なしで組む＝欄単位の縮退で枠は崩さない
+ */
 export function SecondArticle({ entry }: { entry: DigestEntry }) {
   const paragraphs = summaryParagraphs(entry.summary);
   return (
     <article className={styles.article}>
+      {entry.section ? <span className={styles.kanban}>{entry.section}</span> : null}
       <h3 className={styles.smallHd}>
         <Link href={`/repos/${entry.owner}/${entry.repo}`}>
           {entry.headline ?? `${entry.repo}　${entry.tagName}`}
         </Link>
         <small>
-          {entry.fullName}　{entry.tagName}
-          {entry.hasBreaking === true && <span className={styles.breaking}>　【破壊的変更】</span>}
+          <ArticleSub entry={entry} />
         </small>
       </h3>
       {entry.lede ? <p>{entry.lede}</p> : null}

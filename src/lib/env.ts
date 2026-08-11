@@ -34,6 +34,10 @@ const envSchema = z.object({
   // Gemini API
   GOOGLE_GEMINI_API_KEY: z.string().min(1),
 
+  // 任意。モデル比較ベンチ（scripts/sample-release-summary.mts の --model=claude:...）専用。
+  // アプリ本体はClaudeを呼ばないため、未設定でも全機能が動く
+  ANTHROPIC_API_KEY: z.string().min(1).optional(),
+
   // Vercel Cron からの呼び出し検証用
   CRON_SECRET: z.string().min(1),
 

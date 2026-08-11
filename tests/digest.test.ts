@@ -23,6 +23,7 @@ const {
   searchTrendingRepositoriesMock,
   snapshotCreateManyMock,
   summaryFindUniqueMock,
+  summaryFindManyMock,
   summaryUpsertMock,
   generateStructuredMock,
 } = vi.hoisted(() => ({
@@ -34,6 +35,7 @@ const {
   searchTrendingRepositoriesMock: vi.fn(),
   snapshotCreateManyMock: vi.fn(),
   summaryFindUniqueMock: vi.fn(),
+  summaryFindManyMock: vi.fn(),
   summaryUpsertMock: vi.fn(),
   generateStructuredMock: vi.fn(),
 }));
@@ -42,7 +44,11 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     dailyDigest: { findMany: digestFindManyMock, upsert: digestUpsertMock },
     favoriteRepo: { findMany: favoritesFindManyMock },
-    releaseSummary: { findUnique: summaryFindUniqueMock, upsert: summaryUpsertMock },
+    releaseSummary: {
+      findUnique: summaryFindUniqueMock,
+      findMany: summaryFindManyMock,
+      upsert: summaryUpsertMock,
+    },
     repoStarSnapshot: { createMany: snapshotCreateManyMock },
   },
 }));
@@ -123,14 +129,16 @@ const STRUCTURED = {
   lede: 'ビルドの既定がTurbopackに切り替わった。',
   lines: ['Turbopackが既定に', 'PPRが安定版に', '画像最適化のメモリを削減'],
   hasBreaking: true,
+  section: 'フレームワーク',
 };
 
-/** 既存要約（プール済み）の行。summaryFindUniqueMock で返す */
+/** 既存要約（プール済み）の行。summaryFindUniqueMock で返す。section 追加以前の旧行を模す */
 const POOLED_SUMMARY = {
   summary: '・既存要約',
   headline: '既存見出し',
   lede: null,
   hasBreaking: false,
+  section: null,
 };
 
 /** 既定フィクスチャ（vercel/next.js v1.0.0 + POOLED_SUMMARY）から組み立てた期待エントリ */
@@ -222,6 +230,12 @@ describe('digestEntriesSchema', () => {
     expect(digestEntriesSchema.safeParse([entry({ lede: '前文の一段落。' })]).success).toBe(true);
   });
 
+  it('sectionの無い#58以前のエントリも、section付きのエントリも受理する（後方互換）', () => {
+    const { section: _dropped, ...legacyEntry } = entry({ section: null });
+    expect(digestEntriesSchema.safeParse([legacyEntry]).success).toBe(true);
+    expect(digestEntriesSchema.safeParse([entry({ section: 'データ基盤' })]).success).toBe(true);
+  });
+
   it('必須フィールドが欠けた要素・配列以外は拒否する', () => {
     const { tagName: _dropped, ...missingTag } = entry({});
     expect(digestEntriesSchema.safeParse([missingTag]).success).toBe(false);
@@ -260,7 +274,13 @@ describe('assembleDigestEntries', () => {
     const summariesByKey = new Map([
       [
         'vercel/next.js@v1.1.0',
-        { summary: '・要点', headline: '見出し', lede: '前文の一段落。', hasBreaking: true },
+        {
+          summary: '・要点',
+          headline: '見出し',
+          lede: '前文の一段落。',
+          hasBreaking: true,
+          section: 'フレームワーク',
+        },
       ],
     ]);
 
@@ -270,12 +290,14 @@ describe('assembleDigestEntries', () => {
     expect(entries[0]).toMatchObject({
       headline: '見出し',
       lede: '前文の一段落。',
+      section: 'フレームワーク',
       summary: '・要点',
       hasBreaking: true,
     });
     // 要約が無いリリース（生成失敗）もリンクのみのエントリとして残る。本文ありなので noteless=false
     expect(entries[1]).toMatchObject({
       headline: null,
+      section: null,
       summary: null,
       hasBreaking: null,
       noteless: false,
@@ -334,6 +356,15 @@ describe('compareDigestEntries', () => {
     expect(compareDigestEntries([before as DigestEntry], [entry({ lede: null })])).toBe('equal');
   });
 
+  it('旧entriesにsectionが加わる変化は improved（#58追加分はバックフィルで自動補完される）', () => {
+    const { section: _dropped, ...before } = entry({ section: null });
+    expect(compareDigestEntries([before as DigestEntry], [entry({ section: 'データ基盤' })])).toBe(
+      'improved'
+    );
+    // sectionの欠落とnullは同一視する（旧エントリを毎朝improvedし続けない）
+    expect(compareDigestEntries([before as DigestEntry], [entry({ section: null })])).toBe('equal');
+  });
+
   it('リリースの消失・要約の後退（非null→null）は regressed', () => {
     expect(compareDigestEntries([entry({}), entry({ tagName: 'v9.9.9' })], [entry({})])).toBe(
       'regressed'
@@ -361,6 +392,8 @@ describe('runDailyDigest', () => {
     digestFindManyMock.mockResolvedValue([]);
     digestUpsertMock.mockResolvedValue({});
     summaryFindUniqueMock.mockResolvedValue(null);
+    // 近号見出しの文脈クエリ（#58）。既定は近号なし
+    summaryFindManyMock.mockResolvedValue([]);
     summaryUpsertMock.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
       Promise.resolve({ id: 'rs_1', createdAt: new Date(), ...create })
     );
@@ -421,6 +454,22 @@ describe('runDailyDigest', () => {
     });
     expect(result.windows[0].date).toBe('2026-07-24');
     expect(result.windows[0].digests.noActivity).toBe(2);
+  });
+
+  it('同一窓に複数リリースがあるとき、生成は古い号から回る（#58の近号文脈が未来の号を拾わない）', async () => {
+    // GitHub APIは新しい順で返す。この順で生成すると、古い号の生成時に
+    // 新しい号の見出しが「近号」としてプロンプトへ載り、時系列が反転してしまう
+    fetchReleasesMock.mockResolvedValue([
+      release({ id: 2, tag_name: 'v1.1.0', name: 'v1.1.0', published_at: '2026-07-25T09:00:00Z' }),
+      release({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', published_at: '2026-07-25T01:00:00Z' }),
+    ]);
+    favoritesFindManyMock.mockResolvedValue([FAVORITE_USER1]);
+
+    await runDailyDigest(NOW);
+
+    expect(generateStructuredMock).toHaveBeenCalledTimes(2);
+    expect(generateStructuredMock.mock.calls[0][0]).toContain('(v1.0.0)');
+    expect(generateStructuredMock.mock.calls[1][0]).toContain('(v1.1.0)');
   });
 
   it('ケース違いのお気に入りを持つ2ユーザーでも取得1回・生成1回に重複排除される（レビュアー推奨の回帰）', async () => {

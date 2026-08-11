@@ -3,7 +3,9 @@ import {
   composeSummaryText,
   parseStructuredReleaseSummary,
   releaseSummaryResponseSchema,
+  RELEASE_SECTIONS,
   RELEASE_SUMMARY_PROMPT_VERSION,
+  SECTION_NONE,
   SUMMARY_LINE_COUNT,
 } from '@/lib/gemini/structured';
 
@@ -12,6 +14,7 @@ const VALID = {
   lede: 'ビルドの既定がTurbopackに切り替わった。',
   lines: ['Turbopackが既定に', 'PPRが安定版に', '画像最適化のメモリを削減'],
   hasBreaking: true,
+  section: 'フレームワーク',
 };
 
 describe('composeSummaryText', () => {
@@ -79,21 +82,56 @@ describe('parseStructuredReleaseSummary', () => {
     const result = parseStructuredReleaseSummary(JSON.stringify({ ...VALID, lines: [] }));
     expect(result).toEqual({ ok: false, fallbackText: null });
   });
+
+  it('section が許可リスト内ならそのまま通す', () => {
+    for (const section of RELEASE_SECTIONS) {
+      const result = parseStructuredReleaseSummary(JSON.stringify({ ...VALID, section }));
+      expect(result).toEqual({ ok: true, value: { ...VALID, section } });
+    }
+  });
+
+  it(`section が「${SECTION_NONE}」なら null に縮退する（看板を捏造しない）`, () => {
+    const result = parseStructuredReleaseSummary(
+      JSON.stringify({ ...VALID, section: SECTION_NONE })
+    );
+    expect(result).toEqual({ ok: true, value: { ...VALID, section: null } });
+  });
+
+  it('section が許可リスト外でも検証失敗にせず null に縮退する（リトライ枠を消費しない）', () => {
+    const result = parseStructuredReleaseSummary(
+      JSON.stringify({ ...VALID, section: 'ブロックチェーン' })
+    );
+    expect(result).toEqual({ ok: true, value: { ...VALID, section: null } });
+  });
+
+  it('section が欠けていても検証失敗にせず null に縮退する', () => {
+    const { section: _section, ...withoutSection } = VALID;
+    const result = parseStructuredReleaseSummary(JSON.stringify(withoutSection));
+    expect(result).toEqual({ ok: true, value: { ...VALID, section: null } });
+  });
 });
 
 describe('releaseSummaryResponseSchema', () => {
-  it('4項目すべてを必須にし、要点の行数をプロンプトと揃える', () => {
+  it('5項目すべてを必須にし、要点の行数をプロンプトと揃える', () => {
     expect(releaseSummaryResponseSchema.required).toEqual([
       'headline',
       'lede',
       'lines',
       'hasBreaking',
+      'section',
     ]);
     expect(releaseSummaryResponseSchema.properties.lines.minItems).toBe(SUMMARY_LINE_COUNT);
     expect(releaseSummaryResponseSchema.properties.lines.maxItems).toBe(SUMMARY_LINE_COUNT);
   });
 
-  it('プロンプト世代は第3版（新聞常体）。世代交代はこのテストの更新を伴う意図的な変更にする', () => {
-    expect(RELEASE_SUMMARY_PROMPT_VERSION).toBe(3);
+  it('section は許可リスト+「その他」のenum制約でモデル側にも強制する', () => {
+    expect(releaseSummaryResponseSchema.properties.section.enum).toEqual([
+      ...RELEASE_SECTIONS,
+      SECTION_NONE,
+    ]);
+  });
+
+  it('プロンプト世代は第4版（書き起こし規則・近号文脈・分野看板）。世代交代はこのテストの更新を伴う意図的な変更にする', () => {
+    expect(RELEASE_SUMMARY_PROMPT_VERSION).toBe(4);
   });
 });

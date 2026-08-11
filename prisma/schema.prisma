@@ -74,6 +74,7 @@ model ReleaseSummary {
   headline      String? // 紙面の見出し
   lede          String?  @db.Text // 見出しを補う前文
   hasBreaking   Boolean? // null = 未判定
+  section       String? // 分野看板（promptVersion 4以降）。許可リスト外・旧世代の行は null（看板なし表示）
   promptVersion Int      @default(1) // プロンプト世代。1 = 構造化以前 / 2 = 構造化JSON
   model         String // 生成に使ったモデル名（プロンプト改善時の棚卸し用）
   createdAt     DateTime @default(now())

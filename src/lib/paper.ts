@@ -147,7 +147,7 @@ export type LeadBody = {
  * promptVersion 3 の契約（事実2行+解釈1行）が保たれているとき＝行数がちょうど
  * SUMMARY_LINE_COUNT のときだけ最終行を抜き出す。行数が合わなければ「最終行が解釈である」
  * 保証も崩れているため、全行を段落に組む従来表示へ倒す（サルベージ経路は行数を強制しない）。
- * 抜き出しは見出し風に末尾の句点を落とす（短信欄と同じ作法。2026-08-10のユーザー裁定）
+ * 抜き出しは見出し風に末尾の句点を落とす（短信欄と同じ作法。2026-08-11のユーザー裁定）
  */
 export function composeLeadBody(summary: string | null): LeadBody {
   const lines = summaryParagraphs(summary);

@@ -256,7 +256,14 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
   const summaryCounts = { generated: 0, cached: 0, noteless: 0, failed: 0 };
   const summariesByKey = new Map<string, SummaryRef>();
   for (const [key, repo] of repoList) {
-    for (const release of releasesByRepo.get(key) ?? []) {
+    // 生成だけ古い順に回す（#58の近号文脈が未来の号を「近号」として拾わないように）。
+    // 取得順は新しい順のため、そのまま回すと同一窓内の2本目以降で時系列が反転する。
+    // 順序が影響するのは文脈の積み方だけ——summariesByKey は Map で、
+    // 表示順は assembleDigestEntries が publishedAt 降順で別途決める
+    const ordered = [...(releasesByRepo.get(key) ?? [])].sort(
+      (a, b) => Date.parse(a.published_at ?? '') - Date.parse(b.published_at ?? '')
+    );
+    for (const release of ordered) {
       if (!release.body || release.body.trim() === '') {
         summaryCounts.noteless += 1;
         continue;

@@ -128,7 +128,8 @@ async function generateWithClaude(
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
   // 契約は releaseSummaryResponseSchema と同内容（JSON Schema方言だけ合わせる）。
-  // 行数の minItems/maxItems は構造化出力が未対応のためプロンプト文とZod検証に委ねる
+  // 行数の minItems/maxItems は構造化出力が未対応のためプロンプト文とZod検証に委ねる。
+  // stream指定なしの引数リテラルで非ストリームのオーバーロードに解決させる（戻り値がMessage型になる）
   const response = await client.messages.create({
     model,
     max_tokens: 16000,
@@ -150,14 +151,13 @@ async function generateWithClaude(
         },
       },
     },
-  } as Parameters<typeof client.messages.create>[0]);
+  });
 
   if (response.stop_reason === 'refusal') {
     return { data: null, text: '', model: response.model, usageNote: 'refusal' };
   }
   const text = response.content
-    .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
-    .map((block) => block.text)
+    .map((block) => (block.type === 'text' ? block.text : ''))
     .join('')
     .trim();
   const validated = parseStructuredReleaseSummary(text);

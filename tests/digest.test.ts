@@ -456,6 +456,22 @@ describe('runDailyDigest', () => {
     expect(result.windows[0].digests.noActivity).toBe(2);
   });
 
+  it('同一窓に複数リリースがあるとき、生成は古い号から回る（#58の近号文脈が未来の号を拾わない）', async () => {
+    // GitHub APIは新しい順で返す。この順で生成すると、古い号の生成時に
+    // 新しい号の見出しが「近号」としてプロンプトへ載り、時系列が反転してしまう
+    fetchReleasesMock.mockResolvedValue([
+      release({ id: 2, tag_name: 'v1.1.0', name: 'v1.1.0', published_at: '2026-07-25T09:00:00Z' }),
+      release({ id: 1, tag_name: 'v1.0.0', name: 'v1.0.0', published_at: '2026-07-25T01:00:00Z' }),
+    ]);
+    favoritesFindManyMock.mockResolvedValue([FAVORITE_USER1]);
+
+    await runDailyDigest(NOW);
+
+    expect(generateStructuredMock).toHaveBeenCalledTimes(2);
+    expect(generateStructuredMock.mock.calls[0][0]).toContain('(v1.0.0)');
+    expect(generateStructuredMock.mock.calls[1][0]).toContain('(v1.1.0)');
+  });
+
   it('ケース違いのお気に入りを持つ2ユーザーでも取得1回・生成1回に重複排除される（レビュアー推奨の回帰）', async () => {
     favoritesFindManyMock.mockResolvedValue([
       FAVORITE_USER1,

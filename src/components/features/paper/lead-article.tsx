@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import type { DigestEntry } from '@/lib/digest';
+import { splitJaPhrases } from '@/lib/format';
 import { composeLeadBody, summaryParagraphs } from '@/lib/paper';
 import styles from './paper.module.css';
 
@@ -34,12 +35,44 @@ function ArticleSub({ entry }: { entry: DigestEntry }) {
 }
 
 /**
+ * 一面の解釈行の囲み（Issue #57、配置と署名は #66 で再裁定）。
+ *
+ * 枠は事実の後に置く一段の解釈で、記事の着地点そのもの——だから本文の末尾に立てる
+ * （段落の間に挟むと解釈が事実の途中に来て、記事が事実で終わる）。
+ * ダーシの署名は枠の中に入れる。#66 は当初これを「枠＝別人の一言コラム」と退けたが、
+ * それは「枠＝本文の一節の抜き出し」という前提での判断だった。実物を読んだ結果、枠は
+ * 観測員が名乗って述べる一言＝署名解説で、上の本文は本紙の報道、と読み替えた。
+ * この形はモック02-broadsheetが出典行を置いていた位置と同じで、銘柄面のAI要約
+ * （`——AI要約（タグ）`）とも同じ語彙になる。記事末の「（観測員）」は二重署名になるので廃した。
+ *
+ * 折り返しはサーバー側で決める。和文は既定でどこでも折れるため「現／場」のように語中で
+ * 割れるが、CSSの `word-break: auto-phrase` は Chromium にしか無く iOS Safari では効かない
+ * （#66の実機で確認）。`splitJaPhrases` の境目に `<wbr>` を差し、CSS側は `keep-all` で
+ * 「差した位置だけで折る」に倒す
+ */
+function Pullquote({ line }: { line: string }) {
+  const phrases = splitJaPhrases(line);
+  return (
+    <div className={styles.pullquote}>
+      <span className={styles.quoteLine}>
+        {phrases.map((phrase, index) => (
+          <Fragment key={index}>
+            {index > 0 && <wbr />}
+            {phrase}
+          </Fragment>
+        ))}
+      </span>
+      <small>——観測員</small>
+    </div>
+  );
+}
+
+/**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
  * lede（前文）があればドロップキャップ付きの導入段落として組み、
  * 最終行（解釈）は本文から抜き出して囲み引用に大きく組む（Issue #57）。
- * 囲みは**事実段落の間**に差す（Issue #66。モック02-broadsheetの配置）——末尾に置くと
- * 直後の署名と隣り合い「枠＝観測員の一言コラム」に読めてしまうが、枠の実体は本文の一節の
- * 抜き出しである。段落に挟むと帰属が本文に戻り、短い記事の末尾で立ちすぎる重さも和らぐ
+ * 署名は囲みが背負うため、要約の契約が崩れて囲みが組めない号には署名も出ない
+ * （解釈が立っていない号に観測員の一言だけが残らないようにする。#66の裁定）
  */
 export function LeadArticle({ entry }: { entry: DigestEntry }) {
   const { paragraphs, pullquote } = composeLeadBody(entry.summary);
@@ -56,20 +89,11 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
       <div className={styles.leadBody}>
         {entry.lede ? <p className={styles.lede}>{entry.lede}</p> : null}
         {paragraphs.length > 0 ? (
-          paragraphs.map((line, index) => (
-            // 囲みは最初の事実段落の直後。pullquote が非nullなら段落はちょうど
-            // SUMMARY_LINE_COUNT - 1 件（＝2件）なので、ここは常に「事実1と2の間」になる
-            <Fragment key={index}>
-              <p>{line}</p>
-              {index === 0 && pullquote !== null && (
-                <div className={styles.pullquote}>{pullquote}</div>
-              )}
-            </Fragment>
-          ))
+          paragraphs.map((line, index) => <p key={index}>{line}</p>)
         ) : (
           <p>{fallbackParagraph(entry)}</p>
         )}
-        {entry.summary !== null && <p className={styles.byline}>（観測員）</p>}
+        {pullquote !== null && <Pullquote line={pullquote} />}
       </div>
     </article>
   );

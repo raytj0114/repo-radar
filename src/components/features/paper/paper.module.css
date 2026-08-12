@@ -211,7 +211,7 @@
 /* 記事内の囲み引用（銘柄面のAI要約が使う。02モックの語彙） */
 .pullquote {
   break-inside: avoid;
-  /* 罫は本文と同じ細さのまま淡い色に置く（Issue #66。中段へ移してもなお枠が先に目を引くため、
+  /* 罫は本文と同じ細さのまま淡い色に置く（Issue #66。枠が大見出しより先に目を引いたため、
      囲みであることは保ったまま声を一段落とす） */
   border: 1px solid var(--rule);
   padding: 10px 14px;
@@ -219,11 +219,6 @@
   text-align: center;
   font-size: 15px;
   line-height: 2;
-  /* 中央揃えの行の組み方（Issue #66）。文節で折ってから行長を均す。
-     auto-phrase は lang="ja"（app/layout.tsx）を前提に効き、非対応ブラウザは静かに無視する
-     ——balance だけでは行長が揃うだけで「現/場」のような語中割れは残ることを実測した */
-  word-break: auto-phrase;
-  text-wrap: balance;
 }
 .pullquote small {
   display: block;
@@ -234,10 +229,19 @@
 .pullquote p {
   margin: 0;
   text-align: left;
-  /* text-wrap も word-break も継承プロパティなので、走る本文には囲みの組み方を継がせない
-     （銘柄面のAI要約が同じ囲みを共用する。均すのも文節で折るのも中央揃えの行だけ） */
-  text-wrap: wrap;
-  word-break: normal;
+}
+
+/**
+ * 一面の解釈行（Issue #66）。折り返しの規則は囲みの枠ではなくこの行に付ける
+ * ——枠は銘柄面のAI要約と共用の器で、あちらの中身は走る本文だから継がせたくない。
+ * 折る位置は `splitJaPhrases` が差した <wbr> だけに限り（keep-all）、
+ * 一語で行幅を超えるときだけ逃がす（overflow-wrap）。その候補の中で行長を均す（balance）
+ */
+.quoteLine {
+  display: block;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* ---- 中段・下段グリッド ---- */

@@ -138,23 +138,25 @@ export function summaryParagraphs(summary: string | null): string[] {
 export type LeadBody = {
   /** 事実の段落。契約の形が崩れていた要約は全行がここに載る（従来表示） */
   paragraphs: string[];
-  /** 囲み引用に組む解釈行（末尾の句点を落とした見出し風）。組めないときは null */
-  pullquote: string | null;
+  /** ◇で区切って末尾に組む解釈の一段。抜き出せないときは null */
+  interpretation: string | null;
 };
 
 /**
- * 一面トップの本文を「事実の段落 + 最終行（解釈）の囲み引用」に組み分ける（Issue #57）。
+ * 一面トップの本文を「事実の段落 + 最終行（解釈）」に組み分ける（Issue #57）。
  * promptVersion 3 の契約（事実2行+解釈1行）が保たれているとき＝行数がちょうど
  * SUMMARY_LINE_COUNT のときだけ最終行を抜き出す。行数が合わなければ「最終行が解釈である」
  * 保証も崩れているため、全行を段落に組む従来表示へ倒す（サルベージ経路は行数を強制しない）。
- * 抜き出しは見出し風に末尾の句点を落とす（短信欄と同じ作法。2026-08-11のユーザー裁定）
+ *
+ * 抜き出した解釈は**文のまま**返す。#57は囲み引用に大きく組むため見出し風に句点を落として
+ * いたが、#66で囲みをやめて本文の一段に戻したので、句点を落とす理由も無くなった
  */
 export function composeLeadBody(summary: string | null): LeadBody {
   const lines = summaryParagraphs(summary);
-  if (lines.length !== SUMMARY_LINE_COUNT) return { paragraphs: lines, pullquote: null };
+  if (lines.length !== SUMMARY_LINE_COUNT) return { paragraphs: lines, interpretation: null };
   return {
     paragraphs: lines.slice(0, -1),
-    pullquote: lines[lines.length - 1].replace(/[。．]+$/, ''),
+    interpretation: lines[lines.length - 1],
   };
 }
 

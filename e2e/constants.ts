@@ -167,7 +167,8 @@ export function e2eDigestDay(dayOffset = 0, now = new Date()): string {
  * （src/lib/paper.ts の pickFrontPage の決定則）。
  * 文言は E2E_DIGEST_ENTRIES（2026-07-02の履歴シード）と重複させない。
  * summary は promptVersion 3 の保存形式（行頭「・」・句点で終わる完全文・最終行は解釈）。
- * 一面は最終行を囲み引用に組むため（Issue #57）、この形が崩れると囲みの検証が回らない
+ * 一面は最終行を◇で区切って末尾の一段に組むため（Issue #57・#66）、この形が崩れると
+ * 組み順の検証が回らない
  */
 export const E2E_TODAY_DIGEST_ENTRIES = [
   {

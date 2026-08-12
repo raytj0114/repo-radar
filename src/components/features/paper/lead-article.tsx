@@ -44,6 +44,9 @@ function Kugiri() {
   );
 }
 
+/** 記事の署名。解釈がある号は結びの中に、無い号は本文の最後に置く */
+const byline = <p className={styles.byline}>（観測員）</p>;
+
 /**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
  * lede（前文）があればドロップキャップ付きの導入段落として組む。
@@ -75,13 +78,17 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
         ) : (
           <p>{fallbackParagraph(entry)}</p>
         )}
-        {interpretation !== null && (
-          <>
+        {/* 結び（◇・解釈・署名）は段を跨がせない。◇は次の段落を導く合図なので、
+            合図と本文が別の段に分かれると段の足元に飾りが一個浮くだけになる（3段組で実測） */}
+        {interpretation !== null ? (
+          <div className={styles.musubi}>
             <Kugiri />
             <p className={styles.kaishaku}>{interpretation}</p>
-          </>
+            {byline}
+          </div>
+        ) : (
+          entry.summary !== null && byline
         )}
-        {entry.summary !== null && <p className={styles.byline}>（観測員）</p>}
       </div>
     </article>
   );

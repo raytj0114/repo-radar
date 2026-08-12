@@ -48,7 +48,7 @@ test.describe('紙面（トップ）', () => {
     // （Issue #57 は囲み引用にしたが #66 で取り下げた）。組み順ごと配列で見る
     // ——ブロックの存在確認だけでは「解釈が本文の途中へ動く」回帰を素通りさせてしまう
     const leadLines = lead.summary.split('\n').map((line) => line.replace(/^・/, ''));
-    await expect(page.locator('main [class*="leadBody"] > *')).toHaveText([
+    await expect(page.locator('main [class*="leadBody"] p')).toHaveText([
       lead.lede,
       leadLines[0],
       leadLines[1],
@@ -58,6 +58,21 @@ test.describe('紙面（トップ）', () => {
     ]);
     // 一面は囲みを使わない（囲みは出典を伴う引用の器＝銘柄面のAI要約専用。#66の裁定）
     await expect(page.locator('main [class*="pullquote"]')).toHaveCount(0);
+    // ◇は次の段落を導く合図なので、3段組で段に取り残させない。結び（◇・解釈・署名）を
+    // 一つの塊にして分割を禁じることで担保する。DOMの順序を見る上のアサーションでは
+    // 段の分断を検出できないため、束ね方（構造）と分割禁止（CSS）の両方を見る
+    const musubi = page.locator('main [class*="musubi"]');
+    await expect(musubi.locator('> *')).toHaveText(['◇', leadLines[2], '（観測員）']);
+    await expect(musubi).toHaveCSS('break-inside', 'avoid');
+    // 実際の配置でも同じ段に載っていること（段が違えば左端のxが段幅ぶんずれる）。
+    // シードの分量では段境界に当たらない号もあるため、これは効果の確認で、
+    // 回帰を止めているのは上の2つ
+    const kugiriBox = await page.locator('main [class*="kugiri"]').boundingBox();
+    const kaishakuBox = await page.locator('main [class*="kaishaku"]').boundingBox();
+    expect(kugiriBox, '◇が描画されていない').not.toBeNull();
+    expect(kaishakuBox, '解釈の一段が描画されていない').not.toBeNull();
+    expect(Math.abs(kugiriBox!.x - kaishakuBox!.x), '◇と解釈が別の段に載っている').toBeLessThan(1);
+    expect(kugiriBox!.y, '◇が解釈より下にある').toBeLessThan(kaishakuBox!.y);
     // 二番手は別リポジトリの2件目。位置を名乗る看板は紙面に存在しない（Issue #57）が、
     // 銘柄の分野を名乗る看板は掲げる（Issue #58。シードの section = データ基盤）
     await expect(

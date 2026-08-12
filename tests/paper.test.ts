@@ -160,6 +160,9 @@ describe('composeLeadBody', () => {
     const body = composeLeadBody('・既定値が反転した。\n・PPRが昇格した。\n・注意が要る。');
     expect(body.paragraphs).toEqual(['既定値が反転した。', 'PPRが昇格した。']);
     expect(body.pullquote).toBe('注意が要る');
+    // 一面は囲みを「事実段落1と2の間」に差す（Issue #66）。抜き出したときに段落が
+    // 2件未満だと差す場所が消えるため、その前提をここで固定する
+    expect(body.paragraphs.length).toBeGreaterThanOrEqual(2);
   });
 
   it('全角ピリオド終わりの解釈行も見出し風に落とす', () => {

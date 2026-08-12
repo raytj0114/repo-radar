@@ -45,10 +45,19 @@ test.describe('紙面（トップ）', () => {
     await expect(page.getByText(lead.lede)).toBeVisible();
     await expect(page.getByText('【破壊的変更】')).toBeVisible();
     // 一面本文: 事実2行は段落、最終行（解釈）は囲み引用に句点を落として組む（Issue #57）。
-    // 囲みは厳密一致で見る——部分一致だと句点が残ったままの解釈行にもマッチし、
+    // 囲みは事実段落の間に入り、署名は本文の最後に残る（Issue #66）ので、順序ごと配列で見る
+    // ——クラスの存在確認だけでは「囲みが署名の隣に戻る」回帰を素通りさせてしまう。
+    // 各行は厳密一致で見る——部分一致だと句点が残ったままの解釈行にもマッチし、
     // 見出し風に落とす規則の回帰を検出できない（#40の「▲300 が ▲300※ にもマッチ」と同型）
     const leadLines = lead.summary.split('\n').map((line) => line.replace(/^・/, ''));
-    await expect(page.getByText(leadLines[0])).toBeVisible();
+    await expect(page.locator('main [class*="leadBody"] > *')).toHaveText([
+      lead.lede,
+      leadLines[0],
+      leadLines[2].replace(/。$/, ''),
+      leadLines[1],
+      '（観測員）',
+    ]);
+    // 3番目のブロックが囲みそのものであること（配列は順序と文字列しか見ない）
     await expect(page.locator('main [class*="pullquote"]')).toHaveText(
       leadLines[2].replace(/。$/, '')
     );

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import Link from 'next/link';
 import type { DigestEntry } from '@/lib/digest';
 import { composeLeadBody, summaryParagraphs } from '@/lib/paper';
@@ -35,7 +36,10 @@ function ArticleSub({ entry }: { entry: DigestEntry }) {
 /**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
  * lede（前文）があればドロップキャップ付きの導入段落として組み、
- * 最終行（解釈）は本文から抜き出して囲み引用に大きく組む（Issue #57）
+ * 最終行（解釈）は本文から抜き出して囲み引用に大きく組む（Issue #57）。
+ * 囲みは**事実段落の間**に差す（Issue #66。モック02-broadsheetの配置）——末尾に置くと
+ * 直後の署名と隣り合い「枠＝観測員の一言コラム」に読めてしまうが、枠の実体は本文の一節の
+ * 抜き出しである。段落に挟むと帰属が本文に戻り、短い記事の末尾で立ちすぎる重さも和らぐ
  */
 export function LeadArticle({ entry }: { entry: DigestEntry }) {
   const { paragraphs, pullquote } = composeLeadBody(entry.summary);
@@ -52,11 +56,19 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
       <div className={styles.leadBody}>
         {entry.lede ? <p className={styles.lede}>{entry.lede}</p> : null}
         {paragraphs.length > 0 ? (
-          paragraphs.map((line, index) => <p key={index}>{line}</p>)
+          paragraphs.map((line, index) => (
+            // 囲みは最初の事実段落の直後。pullquote が非nullなら段落はちょうど
+            // SUMMARY_LINE_COUNT - 1 件（＝2件）なので、ここは常に「事実1と2の間」になる
+            <Fragment key={index}>
+              <p>{line}</p>
+              {index === 0 && pullquote !== null && (
+                <div className={styles.pullquote}>{pullquote}</div>
+              )}
+            </Fragment>
+          ))
         ) : (
           <p>{fallbackParagraph(entry)}</p>
         )}
-        {pullquote !== null && <div className={styles.pullquote}>{pullquote}</div>}
         {entry.summary !== null && <p className={styles.byline}>（観測員）</p>}
       </div>
     </article>

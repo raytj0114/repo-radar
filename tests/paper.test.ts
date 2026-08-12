@@ -156,32 +156,25 @@ describe('summaryParagraphs', () => {
 });
 
 describe('composeLeadBody', () => {
-  it('契約どおり3行なら、事実2行の段落と句点を落とした解釈行の囲みに組み分ける', () => {
+  it('契約どおり3行なら、事実2行の段落と末尾に組む解釈の一段に分ける', () => {
     const body = composeLeadBody('・既定値が反転した。\n・PPRが昇格した。\n・注意が要る。');
     expect(body.paragraphs).toEqual(['既定値が反転した。', 'PPRが昇格した。']);
-    expect(body.pullquote).toBe('注意が要る');
-    // 一面は囲みを「事実段落1と2の間」に差す（Issue #66）。抜き出したときに段落が
-    // 2件未満だと差す場所が消えるため、その前提をここで固定する
-    expect(body.paragraphs.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('全角ピリオド終わりの解釈行も見出し風に落とす', () => {
-    const body = composeLeadBody('・事実A．\n・事実B．\n・解釈である．');
-    expect(body.pullquote).toBe('解釈である');
+    // 解釈は本文の一段として組むので文のまま（句点を落とす見出し風の作法は #66 で畳んだ）
+    expect(body.interpretation).toBe('注意が要る。');
   });
 
   it('行数が契約と合わなければ全行を段落に組む従来表示に倒す（最終行が解釈である保証がない）', () => {
     const two = composeLeadBody('・事実A\n・事実B');
     expect(two.paragraphs).toEqual(['事実A。', '事実B。']);
-    expect(two.pullquote).toBeNull();
+    expect(two.interpretation).toBeNull();
     // サルベージ経路（gemini/structured.ts）は行数を強制しないため4行以上もあり得る
     const four = composeLeadBody('・A\n・B\n・C\n・D');
     expect(four.paragraphs).toHaveLength(4);
-    expect(four.pullquote).toBeNull();
+    expect(four.interpretation).toBeNull();
   });
 
   it('要約が無ければ空（一面側は着信のみの地の文に倒す）', () => {
-    expect(composeLeadBody(null)).toEqual({ paragraphs: [], pullquote: null });
+    expect(composeLeadBody(null)).toEqual({ paragraphs: [], interpretation: null });
   });
 });
 

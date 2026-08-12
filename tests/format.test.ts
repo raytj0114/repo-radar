@@ -4,7 +4,6 @@ import {
   formatDateJa,
   formatDateKanjiJa,
   formatSilenceSpanJa,
-  splitJaPhrases,
   toKanjiDigits,
   toKanjiNumber,
 } from '@/lib/format';
@@ -69,39 +68,6 @@ describe('formatDateKanjiJa', () => {
 
   it('JSTで日付をまたがない時刻はそのままの日付になる', () => {
     expect(formatDateKanjiJa('2026-07-31T02:00:00Z')).toBe('二〇二六年七月三十一日　金曜日');
-  });
-});
-
-describe('splitJaPhrases', () => {
-  it('語で切り、助詞・活用語尾は語から離さない（一面の解釈行の折り返し位置）', () => {
-    expect(splitJaPhrases('独自キャッシュ戦略を組む現場では二重化に注意が要る')).toEqual([
-      '独自',
-      'キャッシュ',
-      '戦略を',
-      '組む',
-      '現場では',
-      '二重化に',
-      '注意が',
-      '要る',
-    ]);
-    // 「寝／かせた」のような活用語尾の分断を作らない
-    expect(splitJaPhrases('二年近く寝かせた慎重さ')).toEqual([
-      '二年',
-      '近く',
-      '寝かせた',
-      '慎重さ',
-    ]);
-  });
-
-  it('連続するカタカナは繋ぐ（ICUは「ビルド」を ビル｜ド と切ることがある）', () => {
-    expect(splitJaPhrases('ビルドの既定')).toEqual(['ビルドの', '既定']);
-    expect(splitJaPhrases('マルチスキーマ構成')).toEqual(['マルチスキーマ', '構成']);
-  });
-
-  it('切った断片を連結すると元の文字列に戻る（文字を落とさない・空文字は空配列）', () => {
-    const line = 'Turbopackのキャッシュ既定値を反転させ、全ビルドに適用する。';
-    expect(splitJaPhrases(line).join('')).toBe(line);
-    expect(splitJaPhrases('')).toEqual([]);
   });
 });
 

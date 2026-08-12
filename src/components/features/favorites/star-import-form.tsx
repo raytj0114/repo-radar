@@ -86,7 +86,7 @@ export function StarImportForm({ rows }: { rows: StarRow[] }) {
           </li>
         ))}
       </ul>
-      <div className={styles.importBar}>
+      <div className={styles.stampRow}>
         <button
           type="submit"
           disabled={pending || selectedCount === 0}

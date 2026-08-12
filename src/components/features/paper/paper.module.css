@@ -575,6 +575,11 @@
 .paper a.stampOn {
   color: var(--paper);
 }
+/* 同じ理由で、リンクの朱判子（一面の御購読の御案内の主導線。Issue #65）は
+   朱が `.paper a` に負けて墨で刷られてしまう。主動作の格付けは色が担うので詳細度を上げる */
+.paper a.stampShu {
+  color: var(--shu);
+}
 
 /* ---- 星取帳（チェックボックスの記帳列） ---- */
 .check {
@@ -619,7 +624,8 @@
   font-size: 11.5px;
   line-height: 1.7;
 }
-.importBar {
+/* 判子を横に並べる帯（星取帳の取り込みバー・一面の御購読の御案内の導線が共有する） */
+.stampRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

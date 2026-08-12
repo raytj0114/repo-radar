@@ -44,11 +44,15 @@ export default async function DigestPage() {
   if (!session?.user?.id) return null; // (main)/layout.tsx でリダイレクト済み
 
   const paper = paperDateFor(new Date());
-  const digests = await prisma.dailyDigest.findMany({
-    where: { userId: session.user.id },
-    orderBy: { date: 'desc' },
-    take: DIGEST_HISTORY_LIMIT,
-  });
+  // 空状態の案内を出し分けるため購読数も見る。互いに独立な取得は同時に投げる
+  const [digests, favoriteCount] = await Promise.all([
+    prisma.dailyDigest.findMany({
+      where: { userId: session.user.id },
+      orderBy: { date: 'desc' },
+      take: DIGEST_HISTORY_LIMIT,
+    }),
+    prisma.favoriteRepo.count({ where: { userId: session.user.id } }),
+  ]);
 
   // 「本日分」= 今日の朝刊の帰属日（= paper.digestDay。直近21:00 UTCの窓）。素朴なUTC日付比較だと
   // 9:00 JST以降、届いているのに未生成と誤表示していた（#30持ち越しのJST意味論。Issue #31で裁定）
@@ -66,12 +70,17 @@ export default async function DigestPage() {
             <p className={paperStyles.kyusai}>
               縮刷版に綴じる号はまだ無い。購読銘柄に動きのあった朝、最初の一号が刷られる。
             </p>
-            <p className={paperStyles.teaser}>
-              <Link href="/trending">トレンド面で銘柄を探す</Link>
-              <small className={paperStyles.repoDesc}>
-                購読を登録すると、翌朝から朝刊が組まれる。
-              </small>
-            </p>
+            {/* 扉は観測域が空の読者にだけ出す（Issue #65）。購読済みで号がまだ無い読者に
+                打つ手は無いので、休載の一行だけを報じて導線は出さない。
+                行き先は一面の御案内と同じ星取帳＝購読の入口はこの一本に絞る */}
+            {favoriteCount === 0 && (
+              <p className={paperStyles.teaser}>
+                <Link href="/favorites?star=1">星取帳から観測域をつくる</Link>
+                <small className={paperStyles.repoDesc}>
+                  観測銘柄を登録すると、翌朝から朝刊が組まれる。
+                </small>
+              </p>
+            )}
           </section>
         ) : (
           <>

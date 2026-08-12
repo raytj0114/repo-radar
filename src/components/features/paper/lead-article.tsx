@@ -125,25 +125,62 @@ export function SecondArticle({ entry }: { entry: DigestEntry }) {
 }
 
 /**
- * 一面の休載（当日の朝刊が無い日）。紙面の枠組みは保ったまま静かな朝を報じる。
+ * 一面の休載（観測域はあるが、当日の朝刊が無い日）。紙面の枠組みは保ったまま静かな朝を報じる。
  * 朝刊行の不在は「静かな夜」と「配達事故（cron失敗。翌日のバックフィルで自己修復）」を
- * 区別できないため、文言はどちらでも真になる「載らなかった」で組む
+ * 区別できないため、文言はどちらでも真になる「載らなかった」で組む。
+ * 観測域が空の朝はこの休載ではなく `LeadInvitation`（御購読の御案内）を組む
  */
-export function LeadHoliday({ hasFavorites }: { hasFavorites: boolean }) {
+export function LeadHoliday() {
   return (
     <article>
       <h2 className={styles.leadHd}>本日、一面に報じる新規リリースなし</h2>
       <p className={styles.leadSub}>静かな朝である</p>
       <div className={styles.kyusai}>
-        {hasFavorites ? (
-          '昨夜六時締めの朝刊に新しい信号は載らなかった。短信・相場・沈黙の各欄は平常どおり観測を続けている。'
-        ) : (
-          <>
-            観測銘柄が未登録のため一面は休載。
-            <Link href="/favorites">購読面</Link>から銘柄を登録すると、翌朝から紙面が組まれる。
-          </>
-        )}
+        昨夜六時締めの朝刊に新しい信号は載らなかった。短信・相場・沈黙の各欄は平常どおり観測を続けている。
       </div>
+    </article>
+  );
+}
+
+/**
+ * 購読ゼロの一面（Issue #65）。観測域が空の朝は報じる信号が無いのではなく**観測域が無い**ので、
+ * 休載ではなく御購読の御案内を一面記事の体裁で組み、新規読者の入口をここに置く。
+ *
+ * 導線は星取帳（`/favorites?star=1`）一本に絞る。トレンド面は「直近30日に作成された
+ * リポジトリ」の相場なので、購読しても続報がほぼ来ず主要銘柄も載らない＝入口として
+ * 構造的に不適格（トレンド面の役目は相場観察のまま）。札は購読面の扉と同じ「星取帳を繰る」で、
+ * 主動作＝朱・副＝墨の判子で格付けを示す。
+ *
+ * 文言は記事を確約しない: 登録した銘柄が静かなら翌朝は `LeadHoliday` が出るため、
+ * 「翌朝ここに記事が立つ」は初日の実体験と食い違いうる。案内が約束してよいのは観測だけ
+ */
+export function LeadInvitation() {
+  return (
+    <article>
+      <h2 className={styles.leadHd}>御購読の御案内</h2>
+      <p className={styles.leadSub}>観測域の指定を待つ</p>
+      <div className={styles.article}>
+        <p>
+          本紙は、購読銘柄（GitHubリポジトリ）の新規リリースを毎朝六時に観測し、見出し・前文・要約を日本語で組んで届ける日刊紙である。
+        </p>
+        <p>
+          一面に載るのは観測域の中だけである。相場欄に並ぶ新興銘柄はガラス越しの景色で、購読しない限り紙面には上がらない。
+        </p>
+        <p>
+          観測域が空のため、本日の一面は御案内に代える。銘柄を登録した翌朝から、ここが観測の紙面になる。
+        </p>
+      </div>
+      <div className={styles.stampRow}>
+        <Link href="/favorites?star=1" className={`${styles.stamp} ${styles.stampShu}`}>
+          星取帳を繰る
+        </Link>
+        <Link href="/favorites" className={styles.stamp}>
+          銘柄を検索する
+        </Link>
+      </div>
+      <p className={styles.fieldNote}>
+        星取帳＝GitHubで星を付けた銘柄から選んで取り込む欄。自動では同期しない。
+      </p>
     </article>
   );
 }

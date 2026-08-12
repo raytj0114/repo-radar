@@ -57,6 +57,19 @@ export const E2E_USER = {
 } as const;
 
 /**
+ * 購読ゼロの読者（Issue #65 の御購読の御案内）を踏むための第二のユーザー。
+ * `E2E_USER` の11銘柄を解約すると紙面・銘柄面の他specのアンカーが崩れるため、
+ * 観測域が空の面は必ずこのユーザーで見る。
+ * Account行は持たせない（星取帳は 'no-account' の休載に倒れるが、
+ * 検証するのは「深リンクが購読面の星取帳へ着くこと」までなので足りる）
+ */
+export const E2E_EMPTY_USER = {
+  id: 'e2e-empty-user',
+  name: '購読ゼロの読者',
+  email: 'e2e-empty@example.com',
+} as const;
+
+/**
  * シードするお気に入り。モックサーバーはowner/nameをURLから読んで応答を組み立てるため、
  * ここに何を並べてもリポジトリ詳細・ダッシュボードは成立する。
  * 2件目は「実在しうる長さ」のリポジトリ名で375px幅のtruncateを踏ませる。

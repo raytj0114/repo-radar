@@ -21,7 +21,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { loadStarHistories } from '@/lib/star-snapshot';
 import { BriefList } from './brief-list';
-import { LeadArticle, LeadHoliday, SecondArticle } from './lead-article';
+import { LeadArticle, LeadHoliday, LeadInvitation, SecondArticle } from './lead-article';
 import { MarketTable } from './market-table';
 import { SilenceTable } from './silence-table';
 import { WeatherBox } from './weather-box';
@@ -131,10 +131,14 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
     console.error('[paper] rate limit fetch failed:', weatherSettled.reason);
   }
 
+  const hasFavorites = favorites.length > 0;
+
   return (
     <>
+      {/* 観測域が空の朝は「報じる信号が無い」のではなく観測域そのものが無いので、
+          休載ではなく御購読の御案内を一面に組む（Issue #65） */}
       <section className={`${styles.section} ${styles.noRule}`}>
-        {lead ? <LeadArticle entry={lead} /> : <LeadHoliday hasFavorites={favorites.length > 0} />}
+        {lead ? <LeadArticle entry={lead} /> : hasFavorites ? <LeadHoliday /> : <LeadInvitation />}
       </section>
 
       <section className={styles.section}>
@@ -146,7 +150,7 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
             <div>
               <BriefList
                 lines={briefs}
-                hasFavorites={favorites.length > 0}
+                hasFavorites={hasFavorites}
                 rateLimited={rateLimited}
                 failedCount={failedCount}
               />
@@ -155,7 +159,7 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
         ) : (
           <BriefList
             lines={briefs}
-            hasFavorites={favorites.length > 0}
+            hasFavorites={hasFavorites}
             rateLimited={rateLimited}
             failedCount={failedCount}
           />

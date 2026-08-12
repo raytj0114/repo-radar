@@ -5,6 +5,7 @@ import {
   E2E_DATABASE_URL,
   E2E_DIGEST,
   E2E_DIGEST_ENTRIES,
+  E2E_EMPTY_USER,
   E2E_FAVORITES,
   E2E_GITHUB_ACCOUNT,
   E2E_STAR_SNAPSHOTS,
@@ -105,6 +106,16 @@ async function seed(): Promise<void> {
         },
       });
     }
+
+    // 購読ゼロの読者（Issue #65 の御購読の御案内）。観測域も号も持たせない。
+    // 前回実行の残骸を消すのは、購読が1件でも残ると一面が休載へ倒れて検証が回らないため
+    await prisma.user.upsert({
+      where: { id: E2E_EMPTY_USER.id },
+      create: { id: E2E_EMPTY_USER.id, name: E2E_EMPTY_USER.name, email: E2E_EMPTY_USER.email },
+      update: { name: E2E_EMPTY_USER.name, email: E2E_EMPTY_USER.email },
+    });
+    await prisma.favoriteRepo.deleteMany({ where: { userId: E2E_EMPTY_USER.id } });
+    await prisma.dailyDigest.deleteMany({ where: { userId: E2E_EMPTY_USER.id } });
 
     // 相場欄の前日比（Issue #40）。実運用ではcronだけが書く表なので、E2Eでは
     // 「採取済みの数日ぶん」をここで作る（前日比・欠測を挟む直近観測比・履歴なしの三態）

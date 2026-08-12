@@ -45,7 +45,9 @@ function Kugiri() {
 }
 
 /** 記事の署名。解釈がある号は結びの中に、無い号は本文の最後に置く */
-const byline = <p className={styles.byline}>（観測員）</p>;
+function Byline() {
+  return <p className={styles.byline}>（観測員）</p>;
+}
 
 /**
  * 一面トップ。headline が無い旧キャッシュはタグ名を見出し代わりにする（Issue #31 注記）。
@@ -84,10 +86,10 @@ export function LeadArticle({ entry }: { entry: DigestEntry }) {
           <div className={styles.musubi}>
             <Kugiri />
             <p className={styles.kaishaku}>{interpretation}</p>
-            {byline}
+            <Byline />
           </div>
         ) : (
-          entry.summary !== null && byline
+          entry.summary !== null && <Byline />
         )}
       </div>
     </article>

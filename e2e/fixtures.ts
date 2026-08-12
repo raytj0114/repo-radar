@@ -1,10 +1,17 @@
 import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
 import { encode } from 'next-auth/jwt';
-import { APP_BASE_URL, E2E_AUTH_SECRET, E2E_USER, SESSION_COOKIE_NAME } from './constants';
+import {
+  APP_BASE_URL,
+  E2E_AUTH_SECRET,
+  E2E_EMPTY_USER,
+  E2E_USER,
+  SESSION_COOKIE_NAME,
+} from './constants';
 
 // E2E共通のテスト拡張とヘルパー。
 // - `anonTest`: 未認証。外部通信ガードとホスティング依存アセットのスタブのみ適用する
 // - `test`: `anonTest` に認証済みセッションCookieの注入を足したもの
+// - `emptyUserTest`: 購読ゼロの読者（Issue #65）。観測域が空の面はこちらで見る
 
 /** 1x1の透明PNG。next/imageの最適化リクエストをブラウザ側で握って返す */
 const TRANSPARENT_PNG = Buffer.from(
@@ -20,17 +27,17 @@ const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
  * Auth.jsのJWTをテスト側で署名して注入するだけなので、認証をバイパスする分岐を
  * 本番コードへ追加せずに済む（CLAUDE.md 不変条件1 / Issue #16 論点2）。
  */
-async function sessionCookie() {
+async function sessionCookie(user: { id: string; name: string; email: string }) {
   const value = await encode({
     // Auth.jsは暗号鍵の導出にCookie名をsaltとして使う。サーバー側と一致させる必要がある
     salt: SESSION_COOKIE_NAME,
     secret: E2E_AUTH_SECRET,
     token: {
       // src/lib/auth.ts のsessionコールバックが session.user.id に詰める値
-      id: E2E_USER.id,
-      sub: E2E_USER.id,
-      name: E2E_USER.name,
-      email: E2E_USER.email,
+      id: user.id,
+      sub: user.id,
+      name: user.name,
+      email: user.email,
     },
     maxAge: 60 * 60,
   });
@@ -80,7 +87,19 @@ export const anonTest = base.extend({
 /** 認証済みのテスト。認証必須画面はこちらを使う */
 export const test = anonTest.extend({
   context: async ({ context }, use) => {
-    await context.addCookies([await sessionCookie()]);
+    await context.addCookies([await sessionCookie(E2E_USER)]);
+    await use(context);
+  },
+});
+
+/**
+ * 購読ゼロの読者としてのテスト（Issue #65）。観測域が空のときだけ出る面
+ * （一面の御購読の御案内・購読台帳の空欄・縮刷版の扉）はこちらで見る。
+ * シードの11銘柄を解約して作らないのは、他specのアンカーを壊さないため
+ */
+export const emptyUserTest = anonTest.extend({
+  context: async ({ context }, use) => {
+    await context.addCookies([await sessionCookie(E2E_EMPTY_USER)]);
     await use(context);
   },
 });

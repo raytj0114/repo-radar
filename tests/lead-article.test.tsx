@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import { LeadArticle } from '@/components/features/paper/lead-article';
+import { LeadArticle, LeadHoliday, LeadInvitation } from '@/components/features/paper/lead-article';
 import type { DigestEntry } from '@/lib/digest';
 
 // 一面トップの組み順（Issue #66）。解釈は事実の後に一段だけ置く記事の着地点なので、
@@ -90,5 +90,58 @@ describe('LeadArticle', () => {
     expect(paragraphs.map((p) => p.textContent)).toEqual([
       'このリリースにノートは無い。着信の事実のみを報じる。',
     ]);
+  });
+});
+
+// 一面が記事にならない朝の二態（Issue #65）。観測域が「ある（信号が無いだけ）」のか
+// 「無い」のかで面そのものが変わる——前者は休載、後者は御購読の御案内。
+// E2Eはゼロ購読ユーザーで実物を踏むが、二態の出し分けと導線の格付けはここで固定する。
+
+describe('LeadInvitation', () => {
+  it('御購読の御案内を組み、主導線＝星取帳・副導線＝銘柄検索の順に判子を並べる', () => {
+    render(<LeadInvitation />);
+
+    expect(screen.getByRole('heading', { name: '御購読の御案内', level: 2 })).toBeInTheDocument();
+
+    const stamps = screen.getAllByRole('link');
+    expect(stamps.map((link) => link.textContent)).toEqual(['星取帳を繰る', '銘柄を検索する']);
+    // 主導線は星取帳への深リンク。`?star=1` が落ちると扉が閉じたままの購読面に着く
+    expect(stamps[0]).toHaveAttribute('href', '/favorites?star=1');
+    expect(stamps[1]).toHaveAttribute('href', '/favorites');
+  });
+
+  it('主導線だけを朱の判子にする（格付けを色が担う）', () => {
+    render(<LeadInvitation />);
+    const [primary, secondary] = screen.getAllByRole('link');
+
+    expect(primary.className).toMatch(/stampShu/);
+    expect(secondary.className).not.toMatch(/stampShu/);
+  });
+
+  it('記事の到着は約束しない（登録した銘柄が静かな朝は休載になるため）', () => {
+    const { container } = render(<LeadInvitation />);
+
+    expect(container.textContent).toContain('ここが観測の紙面になる');
+    expect(container.textContent).not.toContain('記事が立つ');
+  });
+
+  it('購読の入口にトレンド面を出さない（続報が来ない銘柄の相場は入口に不適格）', () => {
+    render(<LeadInvitation />);
+
+    for (const link of screen.getAllByRole('link')) {
+      expect(link.getAttribute('href')).not.toContain('/trending');
+    }
+  });
+});
+
+describe('LeadHoliday', () => {
+  it('静かな朝を報じるだけで、導線は持たない（観測域は既にあるため）', () => {
+    render(<LeadHoliday />);
+
+    expect(
+      screen.getByRole('heading', { name: '本日、一面に報じる新規リリースなし', level: 2 })
+    ).toBeInTheDocument();
+    expect(screen.getByText('静かな朝である')).toBeInTheDocument();
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
   });
 });

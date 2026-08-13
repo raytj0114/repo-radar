@@ -7,6 +7,7 @@ import {
   E2E_DIGEST_ENTRIES,
   E2E_EMPTY_USER,
   E2E_FAVORITES,
+  E2E_FOUNDED_DIGEST_ENTRIES,
   E2E_GITHUB_ACCOUNT,
   E2E_STAR_SNAPSHOTS,
   E2E_TODAY_DIGEST_ENTRIES,
@@ -80,7 +81,7 @@ async function seed(): Promise<void> {
       },
     });
 
-    // 朝刊形式（entries）: カード表示・総括・破壊的変更バッジ・「リリースノートなし」を検証する
+    // 朝刊形式（entries）: 合本行の総括・目次・発行朝の日付を検証する
     const entriesDate = new Date(`${E2E_DIGEST_ENTRIES.date}T00:00:00Z`);
     await prisma.dailyDigest.create({
       data: {
@@ -88,6 +89,18 @@ async function seed(): Promise<void> {
         userId: E2E_USER.id,
         date: entriesDate,
         entries: E2E_DIGEST_ENTRIES.entries,
+      },
+    });
+
+    // 創刊後の号（帰属 2026-08-01 = 発行朝 8/2 = 創刊日 = 第一号）。
+    // 縮刷版の「第N号」合本行と「創刊前の保存記録」区分の境界を検証する（Issue #67）
+    const foundedDate = new Date(`${E2E_FOUNDED_DIGEST_ENTRIES.date}T00:00:00Z`);
+    await prisma.dailyDigest.create({
+      data: {
+        cacheKey: dailyDigestKey(foundedDate, E2E_USER.id),
+        userId: E2E_USER.id,
+        date: foundedDate,
+        entries: E2E_FOUNDED_DIGEST_ENTRIES.entries,
       },
     });
 

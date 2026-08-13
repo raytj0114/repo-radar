@@ -1,51 +1,36 @@
 import Link from 'next/link';
 import styles from '@/components/features/paper/paper.module.css';
-import { composeDigestOverview, type DigestEntry } from '@/lib/digest';
-import { formatDateJa } from '@/lib/format';
+import type { DigestEntry } from '@/lib/digest';
 
 /**
- * 縮刷版の1号ぶんの記事一覧（Issue #41 で紙面語彙に組み替え）。
- * 冒頭の総括（ルールベース）と、リポジトリ詳細へのリンク付きの記事を点線罫で綴じる
+ * 縮刷版1号ぶんの目次（Issue #67 で要約全文の再掲をやめ、再発見の索引に組み替え）。
+ * 1行目 = headline（銘柄面への太字リンク）+ 破壊的変更の朱札「破」、
+ * 2行目 = fullName　tagName の細字。要約の全文は銘柄面のAI要約（永久キャッシュ）が持つ。
+ * headline の無い旧世代はタグ名を見出しに立て（文体の変遷が紙面に残る）、
+ * 2行目のタグ名は省いて重複を避ける。組みは銘柄面リリース履歴（ol.tanshin）と同じ語彙
  */
 export function DigestEntryList({ entries }: { entries: DigestEntry[] }) {
   return (
-    // noIndent: columnBody の地の文字下げ（コラム用）を記事の並びに掛けない
-    <div className={styles.noIndent}>
-      <p className={styles.fieldNote}>{composeDigestOverview(entries)}</p>
-      <ol className={styles.tanshin}>
-        {entries.map((entry) => (
-          <li key={`${entry.fullName}@${entry.tagName}`}>
-            <p className={styles.breakAll}>
-              <Link href={`/repos/${entry.owner}/${entry.repo}`}>
-                <b>{entry.fullName}</b>
-              </Link>
-              　{entry.releaseName ?? entry.tagName}
-              {entry.hasBreaking && (
-                <>
-                  　<span className={styles.breaking}>【破壊的変更】</span>
-                </>
-              )}
-            </p>
-            <p className={styles.fieldNote}>
-              {entry.tagName}　{formatDateJa(entry.publishedAt)}
-            </p>
-            {entry.headline && (
-              <p>
-                <b>{entry.headline}</b>
-              </p>
+    <ol className={styles.tanshin}>
+      {entries.map((entry) => (
+        <li key={`${entry.fullName}@${entry.tagName}`} className={styles.breakAll}>
+          <p>
+            <Link href={`/repos/${entry.owner}/${entry.repo}`}>
+              <b>{entry.headline ?? entry.tagName}</b>
+            </Link>
+            {/* null は未判定なので札を出さない（一面 lead-article と同じ厳密判定） */}
+            {entry.hasBreaking === true && (
+              <>
+                　<span className={styles.markShu}>破</span>
+              </>
             )}
-            {entry.summary ? (
-              <p className={styles.preLine}>{entry.summary}</p>
-            ) : (entry.noteless ?? true) ? (
-              // noteless欠落（#36以前のエントリ）は区別できないため従来表示に倒す
-              <p className={styles.fieldNote}>リリースノートなし</p>
-            ) : (
-              // 生成失敗。共有要約プールに行が無いままなので、翌日のバックフィルで自動再試行される
-              <p className={styles.fieldNote}>要約を生成できませんでした</p>
-            )}
-          </li>
-        ))}
-      </ol>
-    </div>
+          </p>
+          <p className={styles.fieldNote}>
+            {entry.fullName}
+            {entry.headline !== null && <>　{entry.tagName}</>}
+          </p>
+        </li>
+      ))}
+    </ol>
   );
 }

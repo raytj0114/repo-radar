@@ -162,6 +162,44 @@ export const E2E_DIGEST_ENTRIES = {
 };
 
 /**
+ * 創刊後の号（帰属 2026-08-01 = 発行朝 2026-08-02 = 創刊日 = 第一号。Issue #67）。
+ * 合本行の「第N号」表記と「創刊前の保存記録」区分の境界を検証する。
+ * 固定日付なので実行日が進んでも必ず過去に留まり、当日号の除外に巻き込まれない。
+ * 2件目は headline 無し（旧世代フォールバック = タグ名が見出しに立ち、細字行は fullName のみ）。
+ * 総括は「2リポジトリ・2リリース（うち破壊的変更1件）」（他号の総括と重複させない）
+ */
+export const E2E_FOUNDED_DIGEST_ENTRIES = {
+  date: '2026-08-01',
+  entries: [
+    {
+      owner: 'vercel',
+      repo: 'next.js',
+      fullName: 'vercel/next.js',
+      tagName: 'v16.3.0',
+      releaseName: 'v16.3.0',
+      publishedAt: '2026-08-01T12:00:00Z',
+      headline: '画像最適化、全面刷新',
+      summary:
+        '・画像最適化パイプラインを全面刷新した。\n・旧APIは撤去された。\n・移行には設定の書き換えが要る。',
+      hasBreaking: true,
+      noteless: false,
+    },
+    {
+      owner: 'octocat',
+      repo: 'observability-dashboard-toolkit',
+      fullName: 'octocat/observability-dashboard-toolkit',
+      tagName: 'v2.5.0',
+      releaseName: null,
+      publishedAt: '2026-08-01T09:00:00Z',
+      headline: null,
+      summary: null,
+      hasBreaking: null,
+      noteless: true,
+    },
+  ],
+};
+
+/**
  * 「当日の朝刊」の帰属日（YYYY-MM-DD）。アプリと同じ窓計算（digest-window.ts は
  * prisma/envに依存しない純関数モジュールなのでE2E側から直接importできる）。
  * `dayOffset` は窓終端からの日数（+1 = 翌日の窓）

@@ -54,8 +54,8 @@ export type PaperDate = {
   digestDay: string;
   /** 紙面に刷る発行時刻のISO。formatDateKanjiJa に渡すとJSTの発行日になる */
   issuedAtIso: string;
-  /** 第N号 */
-  issueNumber: number;
+  /** 第N号。創刊前の帰属日は null（存在しない号数を捏造しない。Issue #67） */
+  issueNumber: number | null;
 };
 
 /**
@@ -70,11 +70,12 @@ export function paperDateForDigestDay(digestDay: string): PaperDate {
   const issuedOnJst = jstDayOf(issuedAt);
   const foundingMs = Date.parse(`${FOUNDING_DATE_JST}T00:00:00Z`);
   const issuedMs = Date.parse(`${issuedOnJst}T00:00:00Z`);
-  const issueNumber = Math.max(1, Math.round((issuedMs - foundingMs) / DAY_MS) + 1);
+  const daysFromFounding = Math.round((issuedMs - foundingMs) / DAY_MS);
   return {
     digestDay,
     issuedAtIso: issuedAt.toISOString(),
-    issueNumber,
+    // 創刊前の記録に号数を与えない（「第一号」への切り上げは原則2「捏造しない」違反。Issue #67）
+    issueNumber: daysFromFounding >= 0 ? daysFromFounding + 1 : null,
   };
 }
 

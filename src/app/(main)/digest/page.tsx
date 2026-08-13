@@ -17,12 +17,6 @@ export const metadata: Metadata = {
 
 const DIGEST_HISTORY_LIMIT = 30;
 
-/**
- * 開いたまま綴じる号数。これより古い号は目次の一行（details）に畳み、押すと開く（合本）。
- * フラットに30号を縦に連ねると一枚が長くなりすぎる（Issue #41 マージ後のユーザー裁定）
- */
-const OPEN_ISSUE_COUNT = 3;
-
 /** entries（朝刊形式）を検証して取り出す。旧形式・不正な形は null（contentのテキスト表示へ） */
 function parseEntries(entries: unknown): DigestEntry[] | null {
   if (entries === null || entries === undefined) return null;
@@ -31,10 +25,12 @@ function parseEntries(entries: unknown): DigestEntry[] | null {
 }
 
 /**
- * 縮刷版（Issue #41）: 過去号のアーカイブ組版。直近 `OPEN_ISSUE_COUNT` 号は
- * 朱の縦帯（第N号）付きで開いたまま、それ以前は目次の一行（details）に畳む合本。
+ * 縮刷版（Issue #41、#67で合本に統一）: 過去号のアーカイブ組版。全号を合本行
+ * 「日付　曜日　第N号　総括」（details）で綴じ、開くと目次（銘柄面への索引）が現れる。
+ * 直近1号のみ初期展開。当日号は一面が丸ごと報じているため綴じない（役目は再読ではなく再発見。
+ * 要約の全文は銘柄面のAI要約＝永久キャッシュが持つ）。
  * 号の日付は**発行朝**（帰属日の翌朝6:00 JST = `paperDateForDigestDay`）で刷る。
- * 帰属日（DB `date` 列）の直刷りは一面の日付と1日ずれて見えていた（#41で修正）。
+ * 創刊前（FOUNDING_DATE_JST より前）の記録は号数を持たず「創刊前の保存記録」の見出しの下に綴じる。
  *
  * 同一ページactionは無いのでストリーミング可の面だが、本文はDB1クエリのみで
  * シェル先行の恩恵が無いため、Suspense境界を持つのは一面だけに保つ（ユーザー裁定）
@@ -47,25 +43,32 @@ export default async function DigestPage() {
   // 空状態の案内を出し分けるため購読数も見る。互いに独立な取得は同時に投げる
   const [digests, favoriteCount] = await Promise.all([
     prisma.dailyDigest.findMany({
-      where: { userId: session.user.id },
+      // 当日号（帰属日 = paper.digestDay。窓の意味論は Issue #31）は一面にあるため綴じない。
+      // lt は未来の帰属日（E2Eがシードする翌日窓）も同時に締め出す
+      where: {
+        userId: session.user.id,
+        date: { lt: new Date(`${paper.digestDay}T00:00:00.000Z`) },
+      },
       orderBy: { date: 'desc' },
       take: DIGEST_HISTORY_LIMIT,
     }),
     prisma.favoriteRepo.count({ where: { userId: session.user.id } }),
   ]);
 
-  // 「本日分」= 今日の朝刊の帰属日（= paper.digestDay。直近21:00 UTCの窓）。素朴なUTC日付比較だと
-  // 9:00 JST以降、届いているのに未生成と誤表示していた（#30持ち越しのJST意味論。Issue #31で裁定）
-  const hasToday = digests.some(
-    (digest) => digest.date.toISOString().slice(0, 10) === paper.digestDay
-  );
+  const issues = digests.map((digest) => ({
+    digest,
+    issue: paperDateForDigestDay(digest.date.toISOString().slice(0, 10)),
+    entries: parseEntries(digest.entries),
+  }));
+  // 日付降順・創刊日は固定の境界なので、創刊前の記録は必ず末尾に連続する（区分見出しは一度だけ）
+  const firstPreFounding = issues.findIndex(({ issue }) => issue.issueNumber === null);
 
   return (
     <main className={paperStyles.backdrop}>
       <div className={paperStyles.paper}>
-        <MenMasthead paper={paper} title="縮刷版" edition="保存版・直近三十号" />
+        <MenMasthead title="縮刷版" edition="保存版・直近三十号" />
 
-        {digests.length === 0 ? (
+        {issues.length === 0 ? (
           <section className={`${paperStyles.section} ${paperStyles.noRule}`}>
             <p className={paperStyles.kyusai}>
               縮刷版に綴じる号はまだ無い。購読銘柄に動きのあった朝、最初の一号が刷られる。
@@ -83,59 +86,28 @@ export default async function DigestPage() {
             )}
           </section>
         ) : (
-          <>
-            {!hasToday && (
-              <section className={`${paperStyles.section} ${paperStyles.noRule}`}>
-                <p className={paperStyles.kyusai}>本日の朝刊は組版中（毎朝六時締）。</p>
-              </section>
-            )}
-            {digests.map((digest, index) => {
-              const issue = paperDateForDigestDay(digest.date.toISOString().slice(0, 10));
-              const entries = parseEntries(digest.entries);
-              const noRule = hasToday && index === 0;
-              const issueNumberLabel = `第${toKanjiDigits(issue.issueNumber)}号`;
-              const issueBody = entries ? (
-                <DigestEntryList entries={entries} />
-              ) : (
-                <p className={paperStyles.preLine}>{digest.content}</p>
-              );
-              return (
-                <section
-                  key={digest.id}
-                  className={`${paperStyles.section} ${noRule ? paperStyles.noRule : ''}`}
-                >
-                  {index < OPEN_ISSUE_COUNT ? (
-                    <article className={paperStyles.columnBox}>
-                      <div className={paperStyles.tate} aria-hidden="true">
-                        {issueNumberLabel}
-                      </div>
-                      <div className={paperStyles.columnBody}>
-                        <h2 className={paperStyles.smallHd}>
-                          {formatDateKanjiJa(issue.issuedAtIso)}
-                          <small>{issueNumberLabel}（朝六時発行）</small>
-                        </h2>
-                        {issueBody}
-                      </div>
-                    </article>
-                  ) : (
-                    <details className={paperStyles.toji}>
-                      <summary>
-                        {formatDateKanjiJa(issue.issuedAtIso)}　{issueNumberLabel}
-                        {entries && <small>{composeDigestOverview(entries)}</small>}
-                      </summary>
-                      <article className={paperStyles.columnBox}>
-                        <div className={paperStyles.tate} aria-hidden="true">
-                          {issueNumberLabel}
-                        </div>
-                        <div className={paperStyles.columnBody}>{issueBody}</div>
-                      </article>
-                    </details>
-                  )}
-                </section>
-              );
-            })}
-            <p className={paperStyles.nextNote}>（保存は直近三十号）</p>
-          </>
+          issues.map(({ digest, issue, entries }, index) => (
+            <section
+              key={digest.id}
+              className={`${paperStyles.section} ${index === 0 ? paperStyles.noRule : ''}`}
+            >
+              {index === firstPreFounding && (
+                <h2 className={paperStyles.smallHd}>創刊前の保存記録</h2>
+              )}
+              <details className={paperStyles.toji} open={index === 0}>
+                <summary>
+                  {formatDateKanjiJa(issue.issuedAtIso)}
+                  {issue.issueNumber !== null && <>　第{toKanjiDigits(issue.issueNumber)}号</>}
+                  {entries && <small>{composeDigestOverview(entries)}</small>}
+                </summary>
+                {entries ? (
+                  <DigestEntryList entries={entries} />
+                ) : (
+                  <p className={paperStyles.preLine}>{digest.content}</p>
+                )}
+              </details>
+            </section>
+          ))
         )}
 
         <Colophon userName={session.user.name} issueNumber={paper.issueNumber} current="digest" />

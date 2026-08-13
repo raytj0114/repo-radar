@@ -30,7 +30,7 @@ export function Masthead({ paper, weatherEar }: { paper: PaperDate; weatherEar: 
         </div>
       </div>
       <div className={styles.dateline}>
-        <span>第{toKanjiDigits(paper.issueNumber)}号</span>
+        {paper.issueNumber !== null && <span>第{toKanjiDigits(paper.issueNumber)}号</span>}
         <span>{formatDateKanjiJa(paper.issuedAtIso)}</span>
         <span>朝刊（六時締）</span>
         <span>観測所発行・無代</span>

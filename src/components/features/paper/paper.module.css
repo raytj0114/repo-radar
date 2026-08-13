@@ -303,40 +303,9 @@
   text-align: justify;
 }
 
-/* コラム（朱地・縦組みの欄名札。02モックの語彙。縮刷版の号札が使う） */
-.columnBox {
-  display: flex;
-  gap: 14px;
-  align-items: stretch;
-}
-.tate {
-  writing-mode: vertical-rl;
-  background: var(--shu);
-  color: var(--paper);
-  font-family: var(--gothic);
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: 0.5em;
-  padding: 14px 7px;
-  flex: none;
-}
-.columnBody {
-  min-width: 0;
-  font-size: 13.5px;
-  text-align: justify;
-}
-.columnBody p {
-  margin: 0;
-  text-indent: 1em;
-}
-/* 記事の並びは字下げしない（columnBody の地の文字下げを打ち消す。縮刷版の号内で使う）。
-   字下げは一段落目だけに効くため、箇条書きや見出し・注記に掛かると
-   「1行目だけ右にずれる」「フォントサイズ依存で字下げ幅が揃わない」乱れになる */
-.noIndent p {
-  text-indent: 0;
-}
-
-/* 綴じた号（縮刷版の合本）。直近以外の号は目次の一行に畳み、開くと本文が現れる */
+/* 綴じた号（縮刷版の合本。Issue #67で全号をこの一形式に統一）。
+   行は「日付　曜日　第N号　総括」、開くと目次（digest-entry-list）が現れる。
+   縮刷版の朱はこの ▶（::marker）と目次の破札（.markShu）だけに絞る（三色原則） */
 .toji summary {
   cursor: pointer;
   font-family: var(--gothic);

@@ -72,8 +72,8 @@ describe('paperDateFor', () => {
     expect(paperDateFor(new Date('2027-08-02T10:00:00Z')).issueNumber).toBe(366);
   });
 
-  it('創刊日より前でも第一号を下回らない', () => {
-    expect(paperDateFor(new Date('2026-07-01T10:00:00Z')).issueNumber).toBe(1);
+  it('創刊日より前は号数を持たない（旧記録への号数捏造をしない。Issue #67）', () => {
+    expect(paperDateFor(new Date('2026-07-01T10:00:00Z')).issueNumber).toBeNull();
   });
 });
 
@@ -94,6 +94,11 @@ describe('paperDateForDigestDay', () => {
   it('号数は発行朝のJST日付基準で進む', () => {
     // 帰属日08-02の朝刊は 08-03 06:00 JST 発行 → 第二号
     expect(paperDateForDigestDay('2026-08-02').issueNumber).toBe(2);
+  });
+
+  it('創刊前の帰属日は issueNumber: null（発行朝がJST創刊日より前。Issue #67）', () => {
+    expect(paperDateForDigestDay('2026-07-31').issueNumber).toBeNull(); // 発行朝 8/1 = 創刊前日
+    expect(paperDateForDigestDay('2026-08-01').issueNumber).toBe(1); // 発行朝 8/2 = 創刊日
   });
 });
 

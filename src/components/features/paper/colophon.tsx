@@ -24,7 +24,8 @@ export function Colophon({
   current,
 }: {
   userName: string | null | undefined;
-  issueNumber: number;
+  /** 当日の号数。創刊前は null（PaperDate と同じ意味論。Issue #67） */
+  issueNumber: number | null;
   /** この奥付が載っている面。ナビでは行き先にせず現在地として示す（銘柄面などナビ外の面は省略） */
   current?: PaperFace;
 }) {
@@ -48,7 +49,8 @@ export function Colophon({
           </button>
         </form>
       </nav>
-      発行　RepoRadar観測所｜観測者　{userName ?? '匿名'}｜第{toKanjiDigits(issueNumber)}号
+      発行　RepoRadar観測所｜観測者　{userName ?? '匿名'}
+      {issueNumber !== null && <>｜第{toKanjiDigits(issueNumber)}号</>}
     </footer>
   );
 }

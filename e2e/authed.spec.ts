@@ -1,8 +1,11 @@
+import { formatDateKanjiJa } from '@/lib/format';
+import { paperDateFor } from '@/lib/paper';
 import { anonTest, expect, test, watchConsoleErrors } from './fixtures';
 import {
   E2E_DIGEST,
   E2E_DIGEST_ENTRIES,
   E2E_FAVORITES,
+  E2E_FOUNDED_DIGEST_ENTRIES,
   E2E_TODAY_DIGEST_ENTRIES,
   FAILING_RELEASES_NAME,
   MISSING_OWNER,
@@ -204,54 +207,110 @@ test.describe('トレンド面', () => {
 });
 
 test.describe('縮刷版', () => {
-  test('朝刊（entries形式）の号が総括とリンク付きの記事で組まれる', async ({ page }) => {
+  test('全号が合本行に統一され、直近号だけ開いて目次を刷る', async ({ page }) => {
     const assertNoConsoleErrors = watchConsoleErrors(page);
     await page.goto('/digest');
 
     await expect(page.getByRole('heading', { name: '縮刷版', level: 1 })).toBeVisible();
-    // 号の日付は**発行朝**（帰属日+1のJST朝6時）。帰属日の直刷り（1日ずれ）への回帰ガード:
-    // E2E_DIGEST_ENTRIES は帰属 2026-07-02 なので、紙面には七月三日と刷られる
-    await expect(page.getByText('二〇二六年七月三日')).toBeVisible();
-    await expect(page.getByText('二〇二六年七月二日')).toHaveCount(1); // 旧形式（帰属7/1）の発行朝のみ
-    // 冒頭の総括はルールベース生成（シードの3エントリと対応）
-    await expect(page.getByText('3リポジトリ・3リリース（うち破壊的変更1件）')).toBeVisible();
-    // 記事の並びに columnBody の地の文字下げ（1em）が漏れない（1行目だけ右にずれる乱れの回帰ガード）
-    await expect(page.getByText('3リポジトリ・3リリース（うち破壊的変更1件）')).toHaveCSS(
-      'text-indent',
-      '0px'
-    );
-    // AIの見出しと破壊的変更の標（一面と同じ【破壊的変更】表記）。
-    // 当日の朝刊シード（E2E_TODAY_DIGEST_ENTRIES）にも破壊的変更・同一リポジトリの
-    // リンクが含まれるため、first()で厳密モード違反を避ける
-    await expect(page.getByText(E2E_DIGEST_ENTRIES.entries[0].headline ?? '')).toBeVisible();
-    await expect(page.getByText('【破壊的変更】').first()).toBeVisible();
-    // 記事はリポジトリ詳細へのリンク
-    await expect(page.getByRole('link', { name: /vercel\/next\.js/ }).first()).toHaveAttribute(
-      'href',
-      '/repos/vercel/next.js'
-    );
-    // 本文なし（noteless）と要約の生成失敗はラベルを分ける（Issue #36 指摘2）
-    await expect(page.getByText('リリースノートなし')).toBeVisible();
-    await expect(page.getByText('要約を生成できませんでした')).toBeVisible();
+    // 扉は合本の背表紙: 当日の号数・日付を刷らない（Issue #67）。
+    // 末尾にあった「（保存は直近三十号）」は扉の格付けと重複するため廃止
+    await expect(page.locator('header').getByText(/第.+号/)).toHaveCount(0);
+    await expect(page.getByText('保存版・直近三十号')).toBeVisible();
+    await expect(page.getByText('（保存は直近三十号）')).toHaveCount(0);
+
+    // 「第一号」は創刊日発行の号（帰属8/1）ただ一つ。創刊前の旧記録への号数の捏造
+    // （Math.max切り上げで「第一号」が並ぶ乱れ）の回帰ガード。
+    // 奥付の当日号数（第一二号など）は「第一号」を連続部分列に含まないため衝突しない
+    await expect(page.getByText('二〇二六年八月二日')).toBeVisible();
+    await expect(page.getByText('第一号')).toHaveCount(1);
+    // 合本行の総括（シードの2エントリと対応）は閉じたままでも読める
+    await expect(page.getByText('2リポジトリ・2リリース（うち破壊的変更1件）')).toBeVisible();
+
+    // 初期展開は直近1号のみ
+    const open = page.locator('details[open]');
+    await expect(open).toHaveCount(1);
+    // 目次: headlineは銘柄面への太字リンク、破壊的変更は朱の一字札「破」、細字行に銘柄とタグ名。
+    // 閉じた他号のDOMにも札や銘柄名は残るため、必ず開いた号のスコープで引く
+    await expect(
+      open.getByRole('link', { name: E2E_FOUNDED_DIGEST_ENTRIES.entries[0].headline ?? '' })
+    ).toHaveAttribute('href', '/repos/vercel/next.js');
+    await expect(open.getByText('破', { exact: true })).toBeVisible();
+    await expect(open.getByText(/v16\.3\.0/)).toBeVisible();
+    // headline無し旧世代のフォールバック: タグ名が見出しに立ち、細字行はfullNameのみ
+    // （タグ名が2行連続する重複はIssue #67で正した乱れ）
+    await expect(open.getByRole('link', { name: 'v2.5.0' })).toBeVisible();
+    await expect(open.getByText(/v2\.5\.0/)).toHaveCount(1);
+    await expect(open.getByText('octocat/observability-dashboard-toolkit')).toBeVisible();
+
+    // 目次は再発見の索引: 要約全文・noteless/生成失敗の注記（Issue #36の区別はデータに残る）・
+    // 【破壊的変更】表記・スラッシュ日付（和文統一）は刷らない。
+    // 全文は銘柄面のAI要約（永久キャッシュ）が持つ
+    await expect(page.getByText('画像最適化パイプラインを全面刷新した')).toHaveCount(0);
+    await expect(page.getByText('【破壊的変更】')).toHaveCount(0);
+    await expect(page.getByText('リリースノートなし')).toHaveCount(0);
+    await expect(page.getByText('要約を生成できませんでした')).toHaveCount(0);
+    await expect(page.getByText(/\d{4}\/\d{1,2}\/\d{1,2}/)).toHaveCount(0);
 
     assertNoConsoleErrors();
   });
 
-  test('直近三号より古い号は綴じられ、開くと旧形式（contentのみ）も表示される', async ({
-    page,
-  }) => {
+  test('当日号は縮刷版に綴じない（本日の紙面は一面にある）', async ({ page }) => {
+    const assertNoConsoleErrors = watchConsoleErrors(page);
+    await page.goto('/digest');
+    await expect(page.getByRole('heading', { name: '縮刷版', level: 1 })).toBeVisible();
+
+    // 不在は「今日の日付行を持つ合本行が無い」ことで見る。当日シードのheadline不在で見ると、
+    // セットアップと実行の間に21:00 UTC境界を跨いだとき昨日へ降格した当日窓シードが
+    // 正当に合本へ現れて落ちる（フレーク源）。日付はレンダー時点の「今日」に追随して決定的
+    const today = paperDateFor(new Date());
+    await expect(
+      page.locator('summary', { hasText: formatDateKanjiJa(today.issuedAtIso) })
+    ).toHaveCount(0);
+    // 当日号を綴じない縮刷版に「組版中」の帯は意味を持たない（Issue #67で撤去）
+    await expect(page.getByText('本日の朝刊は組版中')).toHaveCount(0);
+
+    assertNoConsoleErrors();
+  });
+
+  test('創刊前の号は号数を持たず「創刊前の保存記録」として綴じる', async ({ page }) => {
     const assertNoConsoleErrors = watchConsoleErrors(page);
     await page.goto('/digest');
 
-    // シードは4号（翌日窓・当日窓・7/2・7/1）。4号目の旧形式（帰属7/1=発行朝7/2）は
-    // 目次の一行に畳まれており、本文はまだ見えない
+    // 区分見出しは一度だけ（各行に語を刷ると「第一号が5行並ぶ」と同型の反復になる）
+    await expect(page.getByRole('heading', { name: '創刊前の保存記録' })).toHaveCount(1);
+    // 号の日付は**発行朝**（帰属日+1のJST朝6時）。帰属日の直刷り（1日ずれ）への回帰ガードは
+    // 創刊前の号でも継続: E2E_DIGEST_ENTRIES は帰属 2026-07-02 なので、紙面には七月三日と刷られる
+    await expect(page.getByText('二〇二六年七月三日')).toBeVisible();
+    await expect(page.getByText('二〇二六年七月二日')).toHaveCount(1); // 旧形式（帰属7/1）の発行朝のみ
+    // 創刊前の合本行に号数は無い
+    await expect(
+      page.locator('summary', { hasText: '二〇二六年七月三日' }).filter({ hasText: /第.+号/ })
+    ).toHaveCount(0);
+    // 総括は閉じた合本行でも読める（summaryは常時可視）
+    await expect(page.getByText('3リポジトリ・3リリース（うち破壊的変更1件）')).toBeVisible();
+
+    assertNoConsoleErrors();
+  });
+
+  test('合本行を開くと目次が現れ、旧形式（contentのみ）は本文のまま', async ({ page }) => {
+    const assertNoConsoleErrors = watchConsoleErrors(page);
+    await page.goto('/digest');
+
+    // 閉じた号（帰属7/2=発行朝7/3）の目次はまだ見えない
+    const tocHeadline = E2E_DIGEST_ENTRIES.entries[0].headline ?? '';
+    await expect(page.getByText(tocHeadline)).toBeHidden();
+    await page.locator('summary').filter({ hasText: '二〇二六年七月三日' }).click();
+    const openedLink = page.getByRole('link', { name: tocHeadline });
+    await expect(openedLink).toBeVisible();
+    await expect(openedLink).toHaveAttribute('href', '/repos/vercel/next.js');
+    // 開いても要約全文とreleaseNameは刷らない（tagName v7.2.0 と releaseName 7.2.0 は exact で区別）
+    await expect(page.getByText('Turbopackが既定のビルドになった')).toHaveCount(0);
+    await expect(page.getByText('7.2.0', { exact: true })).toHaveCount(0);
+
+    // 旧形式（帰属7/1=発行朝7/2）は開くと本文（content）がそのまま現れる（表示互換）
     await expect(page.getByText(E2E_DIGEST.content)).toBeHidden();
     await page.locator('summary').filter({ hasText: '二〇二六年七月二日' }).click();
     await expect(page.getByText(E2E_DIGEST.content)).toBeVisible();
-
-    // 当日分の朝刊をシードしている（紙面の一面検証用）ため、組版中の帯は出ない。
-    // 帯側の分岐（hasToday）はユニットテスト相当の判定式が単純なため、ここでは不在のみ見る
-    await expect(page.getByText('本日の朝刊は組版中')).toBeHidden();
 
     assertNoConsoleErrors();
   });

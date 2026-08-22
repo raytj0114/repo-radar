@@ -49,6 +49,12 @@ emptyUserTest.describe('購読ゼロの一面', () => {
     // 記事の到着は約束しない（登録した銘柄が静かな朝は休載になる）
     await expect(annai.getByText('ここが観測の紙面になる')).toBeVisible();
 
+    // 観測手記は出さない（Issue #59）。手記は全ユーザー横断の素材から書かれるので、
+    // 「観測域がありません」と告げる面の下に他人の観測域の随筆を刷るのは自己矛盾になる。
+    // 休載の告知すら出さない（この読者には、まだ休むべき欄が無い）
+    await expect(page.getByText('観測手記')).toHaveCount(0);
+    await expect(page.getByText('本日の手記は休載。')).toHaveCount(0);
+
     assertNoConsoleErrors();
   });
 

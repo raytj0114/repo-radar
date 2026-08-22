@@ -2,12 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { DigestEntryList } from '@/components/features/digest/digest-entry-list';
 import { Colophon } from '@/components/features/paper/colophon';
+import { FoldedColumn } from '@/components/features/paper/column-box';
 import { MenMasthead } from '@/components/features/paper/men-masthead';
 import paperStyles from '@/components/features/paper/paper.module.css';
 import { auth } from '@/lib/auth';
 import { composeDigestOverview, digestEntriesSchema, type DigestEntry } from '@/lib/digest';
 import { formatDateKanjiJa, toKanjiDigits } from '@/lib/format';
-import { paperDateFor, paperDateForDigestDay } from '@/lib/paper';
+import { dailyColumnKey } from '@/lib/github/cache-key';
+import { columnParagraphs, paperDateFor, paperDateForDigestDay } from '@/lib/paper';
 import { prisma } from '@/lib/prisma';
 
 // 縮刷版も紙面の一部なので、テンプレート（%s | RepoRadar）を使わない
@@ -41,7 +43,7 @@ export default async function DigestPage() {
 
   const paper = paperDateFor(new Date());
   // 空状態の案内を出し分けるため購読数も見る。互いに独立な取得は同時に投げる
-  const [digests, favoriteCount] = await Promise.all([
+  const [digests, columns, favoriteCount] = await Promise.all([
     prisma.dailyDigest.findMany({
       // 当日号（帰属日 = paper.digestDay。窓の意味論は Issue #31）は一面にあるため綴じない。
       // lt は未来の帰属日（E2Eがシードする翌日窓）も同時に締め出す
@@ -52,13 +54,23 @@ export default async function DigestPage() {
       orderBy: { date: 'desc' },
       take: DIGEST_HISTORY_LIMIT,
     }),
+    // 観測手記（Issue #59）はユーザーに紐づかないので、朝刊とは別に同じ窓・同じ件数で引く。
+    // digests に依存させないことで並列のまま保つ（独立な取得は直列にawaitしない）
+    prisma.dailyColumn.findMany({
+      where: { date: { lt: new Date(`${paper.digestDay}T00:00:00.000Z`) } },
+      orderBy: { date: 'desc' },
+      take: DIGEST_HISTORY_LIMIT,
+      select: { cacheKey: true, content: true },
+    }),
     prisma.favoriteRepo.count({ where: { userId: session.user.id } }),
   ]);
 
+  const columnByKey = new Map(columns.map((column) => [column.cacheKey, column.content]));
   const issues = digests.map((digest) => ({
     digest,
     issue: paperDateForDigestDay(digest.date.toISOString().slice(0, 10)),
     entries: parseEntries(digest.entries),
+    column: columnParagraphs(columnByKey.get(dailyColumnKey(digest.date)) ?? null),
   }));
   // 日付降順・創刊日は固定の境界なので、創刊前の記録は必ず末尾に連続する（区分見出しは一度だけ）
   const firstPreFounding = issues.findIndex(({ issue }) => issue.issueNumber === null);
@@ -86,7 +98,7 @@ export default async function DigestPage() {
             )}
           </section>
         ) : (
-          issues.map(({ digest, issue, entries }, index) => (
+          issues.map(({ digest, issue, entries, column }, index) => (
             <section
               key={digest.id}
               className={`${paperStyles.section} ${index === 0 ? paperStyles.noRule : ''}`}
@@ -105,6 +117,9 @@ export default async function DigestPage() {
                 ) : (
                   <p className={paperStyles.preLine}>{digest.content}</p>
                 )}
+                {/* その日の観測手記を目次の後に添える。手記の無い号は何も出さない
+                    （縮刷版は再発見の面なので、号ごとの休載告知までは刷らない） */}
+                {column.length > 0 && <FoldedColumn paragraphs={column} />}
               </details>
             </section>
           ))

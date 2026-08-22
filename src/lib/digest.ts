@@ -1,5 +1,6 @@
 import type { FavoriteRepo, ReleaseSummary } from '@prisma/client';
 import { z } from 'zod';
+import { runDailyColumns, scopeToWindow, type DailyColumnWindowResult } from '@/lib/daily-column';
 import {
   digestDayOf,
   digestWindowsFor,
@@ -192,6 +193,8 @@ export type DailyDigestRunResult = {
   summaries: { generated: number; cached: number; noteless: number; failed: number };
   /** 星数スナップショットの採取結果（Issue #39）。null = フェーズごと失敗（朝刊は続行済み） */
   stars: StarSnapshotResult | null;
+  /** 観測手記の生成結果（Issue #59）。窓ごとに1件。空配列 = フェーズごと失敗（朝刊は続行済み） */
+  columns: DailyColumnWindowResult[];
 };
 
 /**
@@ -201,6 +204,7 @@ export type DailyDigestRunResult = {
  * 3. 48時間（前日窓+当日窓）のリリースを取得する
  * 4. 未生成のリリースだけ共有要約を生成（AI呼び出しはここだけ＝新規リリース数にのみ比例）
  * 5. 窓ごと・ユーザーごとに朝刊を組み立て、改善するときだけ書き込む（LLM呼び出しゼロ・冪等）
+ * 6. 観測手記を組む（Issue #59。窓ごとに未生成の日だけ1本。朝刊を配り終えてから）
  */
 export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
   const windows = digestWindowsFor(now);
@@ -307,6 +311,27 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
     );
   }
 
+  // 観測手記（Issue #59）は**朝刊を配り終えてから**組む。手記1本の最悪値は
+  // 2モデル×2試行×30秒 = 120秒で、2窓なら maxDuration(300秒) の大半を食いうる。
+  // 先に置くと病的な1回が全ユーザーの朝刊を巻き添えにするため、本体を先に確定させる
+  // （星数採取が「回復不能を先に」なのと同じ思想の裏返し。手記は翌日バックフィルできる）。
+  // フェーズごと失敗しても朝刊は返す（採取フェーズと同じ隔離）
+  let columns: DailyColumnWindowResult[] = [];
+  try {
+    columns = await runDailyColumns({
+      windows,
+      repos: repoList.map(([, repo]) => ({
+        owner: repo.owner,
+        repo: repo.name,
+        fullName: repo.fullName,
+      })),
+      releasesByRepo,
+      summariesByKey,
+    });
+  } catch (error) {
+    console.error('[column] phase failed:', error);
+  }
+
   return {
     date: digestDayOf(windows[windows.length - 1]),
     windows: windowResults,
@@ -315,6 +340,7 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
     releases: [...releasesByRepo.values()].reduce((sum, list) => sum + list.length, 0),
     summaries: summaryCounts,
     stars,
+    columns,
   };
 }
 
@@ -330,9 +356,9 @@ async function writeDigestsForWindow(
   summariesByKey: ReadonlyMap<string, SummaryRef>
 ): Promise<DigestWindowResult> {
   const day = digestDayOf(window);
-  const releasesInThisWindow = new Map(
-    [...releasesByRepo].map(([key, releases]) => [key, releasesInWindow(releases, window)])
-  );
+  // 窓のスコープは手記フェーズと同じ1式（scopeToWindow）を使う。分けたままにすると、
+  // 片方だけ直したときに手記が静かに紙面とずれる（どのテストにも出ない種類のずれになる）
+  const releasesInThisWindow = scopeToWindow(releasesByRepo, window);
 
   const existingRows = await prisma.dailyDigest.findMany({
     where: {

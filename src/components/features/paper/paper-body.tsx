@@ -1,5 +1,5 @@
 import { digestEntriesSchema, type DigestEntry } from '@/lib/digest';
-import { dailyDigestKey, releaseSummaryKey } from '@/lib/github/cache-key';
+import { dailyColumnKey, dailyDigestKey, releaseSummaryKey } from '@/lib/github/cache-key';
 import {
   fetchRateLimit,
   GitHubRateLimitError,
@@ -9,6 +9,7 @@ import { settle } from '@/lib/github/concurrent';
 import type { RateLimitSnapshot } from '@/lib/github/schemas';
 import { loadLatestSignals } from '@/lib/latest-signals';
 import {
+  columnParagraphs,
   composeBriefs,
   composeMarket,
   listSilent,
@@ -21,6 +22,7 @@ import {
 import { prisma } from '@/lib/prisma';
 import { loadStarHistories } from '@/lib/star-snapshot';
 import { BriefList } from './brief-list';
+import { ColumnBox, ColumnHoliday } from './column-box';
 import { LeadArticle, LeadHoliday, LeadInvitation, SecondArticle } from './lead-article';
 import { MarketTable } from './market-table';
 import { SilenceTable } from './silence-table';
@@ -49,11 +51,17 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
   const digestDate = new Date(`${paper.digestDay}T00:00:00.000Z`);
 
   // 互いに独立な取得は同時に投げる（docs/ARCHITECTURE.md「依存関係の無い取得は直列にawaitしない」）
-  const [favorites, digestRow, marketSettled, weatherSettled] = await Promise.all([
+  const [favorites, digestRow, columnRow, marketSettled, weatherSettled] = await Promise.all([
     prisma.favoriteRepo.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
     prisma.dailyDigest.findUnique({
       where: { cacheKey: dailyDigestKey(digestDate, userId) },
       select: { entries: true },
+    }),
+    // 観測手記（Issue #59）。cacheKeyにuserIdを含まないグローバルな1本を読むだけで、
+    // ここからAI生成は絶対に発火させない（朝刊エントリと同じ読み取りのみの規律）
+    prisma.dailyColumn.findUnique({
+      where: { cacheKey: dailyColumnKey(digestDate) },
+      select: { content: true },
     }),
     settle(
       searchTrendingRepositories({
@@ -133,6 +141,21 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
 
   const hasFavorites = favorites.length > 0;
 
+  // 観測手記の欄は「朝刊に記事がある朝」だけ出す（Issue #59）。
+  // 当日リリース0件の朝と購読ゼロの読者には欄ごと出さない —— 一面が既に休載・御購読の御案内を
+  // 報じているうえ、「観測域がありません」と告げる面の下に他人の観測域の随筆を刷るのは自己矛盾になる。
+  // 記事があるのに手記だけ無い朝（生成失敗・cron未達）は、空白を隠さず休載として報じる
+  // 判定の順序が要点: 手記の行はグローバルなので、読者自身の朝刊（entries）を先に見ないと
+  // 購読ゼロの読者にも他人の観測域の随筆が出てしまう
+  const columnBody = columnParagraphs(columnRow?.content ?? null);
+  const columnNode =
+    entries.length === 0 ? null : columnBody.length > 0 ? (
+      <ColumnBox paragraphs={columnBody} />
+    ) : (
+      <ColumnHoliday />
+    );
+  const silence = <SilenceTable rows={silent} rateLimited={rateLimited} />;
+
   return (
     <>
       {/* 観測域が空の朝は「報じる信号が無い」のではなく観測域そのものが無いので、
@@ -166,14 +189,15 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
         )}
       </section>
 
+      {/* 下段はモック（02-broadsheet）の組み: 左=観測手記 / 右=相場・天気・沈黙。
+          手記が組めない朝は左段が沈黙の表に戻り、下段は #59 以前の組みへ畳まれる */}
       <section className={styles.section}>
         <div className={`${styles.row} ${styles.low}`}>
-          <div>
-            <SilenceTable rows={silent} rateLimited={rateLimited} />
-          </div>
+          <div>{columnNode ?? silence}</div>
           <div>
             <MarketTable rows={market} rateLimited={marketRateLimited} />
             <WeatherBox snapshot={weather} />
+            {columnNode !== null && silence}
           </div>
         </div>
       </section>

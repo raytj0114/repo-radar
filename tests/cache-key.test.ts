@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dailyDigestKey, releaseSummaryKey } from '@/lib/github/cache-key';
+import { dailyColumnKey, dailyDigestKey, releaseSummaryKey } from '@/lib/github/cache-key';
 
 describe('releaseSummaryKey', () => {
   it('owner/repo は小文字に正規化される', () => {
@@ -19,5 +19,19 @@ describe('dailyDigestKey', () => {
   it('UTC日付でキーを生成する', () => {
     const d = new Date(Date.UTC(2026, 6, 19));
     expect(dailyDigestKey(d, 'user_123')).toBe('digest:2026-07-19:user_123');
+  });
+});
+
+describe('dailyColumnKey', () => {
+  it('UTC日付でキーを生成する（userIdを含まない＝1日1本のグローバルキー）', () => {
+    const d = new Date(Date.UTC(2026, 6, 19));
+    expect(dailyColumnKey(d)).toBe('column:2026-07-19');
+  });
+
+  it('同じUTC日なら窓終端（21:00Z）でも0時でも同じキーになる', () => {
+    // cronは窓終端（D 21:00 UTC）を、紙面は帰属日の0時UTCを渡す。両者は同じ号を指す
+    expect(dailyColumnKey(new Date('2026-07-19T21:00:00.000Z'))).toBe(
+      dailyColumnKey(new Date('2026-07-19T00:00:00.000Z'))
+    );
   });
 });

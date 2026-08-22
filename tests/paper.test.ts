@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DigestEntry } from '@/lib/digest';
 import {
+  columnParagraphs,
   composeBriefs,
   composeLeadBody,
   composeMarket,
@@ -478,5 +479,36 @@ describe('weatherFor', () => {
 
   it('limitが0でも落ちない（雨に倒す）', () => {
     expect(weatherFor({ remaining: 0, limit: 0 }).sky).toBe('雨');
+  });
+});
+
+describe('columnParagraphs', () => {
+  it('改行で段落に分ける', () => {
+    expect(columnParagraphs('一段落目である。\n二段落目である。')).toEqual([
+      '一段落目である。',
+      '二段落目である。',
+    ]);
+  });
+
+  it('空行と前後の空白を落とす', () => {
+    expect(columnParagraphs('  甲である。 \n\n   \n乙である。')).toEqual(['甲である。', '乙である。']);
+  });
+
+  // summaryParagraphs（要約の行立て）と混同しないための契約。あちらは「・」を剥がして句点を補うので、
+  // 随筆の文をそのまま組むこの関数とは目的が違う（統合してはいけない）
+  it('行頭の「・」を剥がさない', () => {
+    expect(columnParagraphs('・箇条書きのような書き出しである。')).toEqual([
+      '・箇条書きのような書き出しである。',
+    ]);
+  });
+
+  it('句点を補わない', () => {
+    expect(columnParagraphs('句点で終わらない一段')).toEqual(['句点で終わらない一段']);
+  });
+
+  it('null・空文字・空白のみは空配列', () => {
+    expect(columnParagraphs(null)).toEqual([]);
+    expect(columnParagraphs('')).toEqual([]);
+    expect(columnParagraphs('   \n  ')).toEqual([]);
   });
 });

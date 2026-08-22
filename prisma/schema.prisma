@@ -114,3 +114,20 @@ model DailyDigest {
 
   @@index([userId, date])
 }
+
+// 観測手記（Issue #59）。cacheKey = "column:YYYY-MM-DD"
+// **ユーザーに紐づかない**: 素材は全ユーザー横断でユニーク化した窓内リリースの共有要約なので、
+// 1日1本のグローバルなコンテンツになる（AI呼び出しを日数にのみ比例させる）。DailyDigestとは別表。
+// TTL無し・**既存行は決して再生成しない**（欠けた日を翌日のcronが1回埋めるだけ。
+// 旧世代の手記が縮刷版に残るのは新聞のアーカイブとして正しい）。
+model DailyColumn {
+  id            String   @id @default(cuid())
+  cacheKey      String   @unique // dailyColumnKey(窓終端) ＝「1日1本」の担保そのもの
+  date          DateTime @db.Date // 帰属日 = 収集窓の終端のUTC日付（DailyDigest.date と同じ規則）
+  content       String   @db.Text // 段落を改行で連結（composeColumnText / columnParagraphs）
+  promptVersion Int
+  model         String
+  createdAt     DateTime @default(now())
+
+  @@index([date])
+}

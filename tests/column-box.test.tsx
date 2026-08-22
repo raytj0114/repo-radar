@@ -33,11 +33,13 @@ describe('ColumnBox（一面の観測手記）', () => {
 });
 
 describe('ColumnHoliday', () => {
-  it('欄の枠は保ったまま休載を報じる', () => {
-    render(<ColumnHoliday />);
+  it('帯は畳んで看板と一行だけで休載を報じる（朱帯は手記が実在する朝だけ立つ）', () => {
+    const { container } = render(<ColumnHoliday />);
 
-    expect(screen.getByRole('heading', { name: '観測手記' })).toBeInTheDocument();
+    expect(screen.getByText('観測手記')).toBeInTheDocument();
     expect(screen.getByText('本日の手記は休載。')).toBeInTheDocument();
+    // 縦帯（.tate）を出さないのが相場・沈黙の縮退と揃えた文法
+    expect(container.querySelector('[class*="tate"]')).toBeNull();
   });
 });
 

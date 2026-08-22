@@ -27,14 +27,16 @@ export function ColumnBox({ paragraphs }: { paragraphs: string[] }) {
 /**
  * 手記の休載。朝刊に記事があるのに手記が無い朝（生成失敗・cron未達）だけ出す。
  * 当日リリースが0件の朝と購読ゼロの読者には欄ごと出さない（一面が既に休載・御案内を報じている）。
+ *
+ * **朱の縦帯は立てない**（ユーザー裁定）。帯を原寸で立てたまま一行の休載を添えると、
+ * 帯の丈だけ余白が残って欠落に見える。相場・沈黙の縮退（墨の看板 + .kyusai の一行）と
+ * 同じ文法へ畳むことで、朱帯は手記が実在する朝だけ立つ標識になる。
  */
 export function ColumnHoliday() {
   return (
-    <div className={styles.columnBox}>
-      <h3 className={styles.tate}>観測手記</h3>
-      <div className={styles.columnBody}>
-        <p className={styles.kyusai}>本日の手記は休載。</p>
-      </div>
+    <div>
+      <span className={styles.kanban}>観測手記</span>
+      <p className={styles.kyusai}>本日の手記は休載。</p>
     </div>
   );
 }

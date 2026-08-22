@@ -491,7 +491,10 @@ describe('columnParagraphs', () => {
   });
 
   it('空行と前後の空白を落とす', () => {
-    expect(columnParagraphs('  甲である。 \n\n   \n乙である。')).toEqual(['甲である。', '乙である。']);
+    expect(columnParagraphs('  甲である。 \n\n   \n乙である。')).toEqual([
+      '甲である。',
+      '乙である。',
+    ]);
   });
 
   // summaryParagraphs（要約の行立て）と混同しないための契約。あちらは「・」を剥がして句点を補うので、

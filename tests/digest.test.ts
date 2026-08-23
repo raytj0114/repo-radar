@@ -15,6 +15,9 @@ import { latestDigestDay } from '@/lib/digest-window';
 import type { Release, Repository } from '@/lib/github/schemas';
 
 const {
+  columnFindUniqueMock,
+  columnFindManyMock,
+  columnUpsertMock,
   digestFindManyMock,
   digestUpsertMock,
   favoritesFindManyMock,
@@ -27,6 +30,9 @@ const {
   summaryUpsertMock,
   generateStructuredMock,
 } = vi.hoisted(() => ({
+  columnFindUniqueMock: vi.fn(),
+  columnFindManyMock: vi.fn(),
+  columnUpsertMock: vi.fn(),
   digestFindManyMock: vi.fn(),
   digestUpsertMock: vi.fn(),
   favoritesFindManyMock: vi.fn(),
@@ -40,8 +46,15 @@ const {
   generateStructuredMock: vi.fn(),
 }));
 
+// ⚠️ dailyColumn を漏らさないこと（Issue #59）。手記フェーズは隔離のtry/catchに包まれているため、
+// モックが無いと `undefined.findUnique` が握りつぶされ、フェーズが丸ごと死んだまま全テストが緑になる
 vi.mock('@/lib/prisma', () => ({
   prisma: {
+    dailyColumn: {
+      findUnique: columnFindUniqueMock,
+      findMany: columnFindManyMock,
+      upsert: columnUpsertMock,
+    },
     dailyDigest: { findMany: digestFindManyMock, upsert: digestUpsertMock },
     favoriteRepo: { findMany: favoritesFindManyMock },
     releaseSummary: {
@@ -123,6 +136,10 @@ const REPOSITORY: Repository = {
   created_at: '2020-01-01T00:00:00Z',
   pushed_at: '2026-07-25T00:00:00Z',
 };
+
+/** 観測手記（Issue #59）の生成結果。プロンプトの見分けは欄名で行う */
+const COLUMN = { paragraphs: ['一段落目である。', '二段落目である。'] };
+const isColumnPrompt = (prompt: unknown) => String(prompt).includes('観測手記');
 
 const STRUCTURED = {
   headline: 'Turbopack既定化',
@@ -397,12 +414,27 @@ describe('runDailyDigest', () => {
     summaryUpsertMock.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
       Promise.resolve({ id: 'rs_1', createdAt: new Date(), ...create })
     );
-    generateStructuredMock.mockResolvedValue({
-      data: STRUCTURED,
-      text: JSON.stringify(STRUCTURED),
-      model: 'gemini-2.5-flash',
-    });
+    columnFindUniqueMock.mockResolvedValue(null);
+    columnFindManyMock.mockResolvedValue([]);
+    columnUpsertMock.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
+      Promise.resolve({ id: 'dc_1', createdAt: new Date(), ...create })
+    );
+    // 要約と手記は同じ generateStructured を通るので、プロンプトで返す形を分ける
+    generateStructuredMock.mockImplementation((prompt: string) =>
+      Promise.resolve(
+        isColumnPrompt(prompt)
+          ? { data: COLUMN, text: JSON.stringify(COLUMN), model: 'gemini-2.5-flash' }
+          : { data: STRUCTURED, text: JSON.stringify(STRUCTURED), model: 'gemini-2.5-flash' }
+      )
+    );
   });
+
+  /**
+   * 要約の生成呼び出しだけを数える。手記（#59）も同じ generateStructured を通るので、
+   * 素の呼び出し回数で数えると要約の会計が静かに狂う。手記側の検証は digest-column.test.ts
+   */
+  const summaryCalls = () =>
+    generateStructuredMock.mock.calls.filter(([prompt]) => !isColumnPrompt(prompt));
 
   /** 既存ダイジェスト行をcacheKeyで返すようにする（窓ごとの2回のfindManyに対応） */
   function seedExistingDigests(
@@ -428,7 +460,7 @@ describe('runDailyDigest', () => {
       fresh: true,
     });
     // AI呼び出しは新規リリース数にのみ比例（ユーザー数に比例しない）
-    expect(generateStructuredMock).toHaveBeenCalledTimes(1);
+    expect(summaryCalls()).toHaveLength(1);
 
     expect(digestUpsertMock).toHaveBeenCalledTimes(2);
     const keys = digestUpsertMock.mock.calls.map((call) => call[0].where.cacheKey).sort();
@@ -467,9 +499,9 @@ describe('runDailyDigest', () => {
 
     await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).toHaveBeenCalledTimes(2);
-    expect(generateStructuredMock.mock.calls[0][0]).toContain('(v1.0.0)');
-    expect(generateStructuredMock.mock.calls[1][0]).toContain('(v1.1.0)');
+    expect(summaryCalls()).toHaveLength(2);
+    expect(summaryCalls()[0][0]).toContain('(v1.0.0)');
+    expect(summaryCalls()[1][0]).toContain('(v1.1.0)');
   });
 
   it('ケース違いのお気に入りを持つ2ユーザーでも取得1回・生成1回に重複排除される（レビュアー推奨の回帰）', async () => {
@@ -481,7 +513,7 @@ describe('runDailyDigest', () => {
     const result = await runDailyDigest(NOW);
 
     expect(fetchReleasesMock).toHaveBeenCalledTimes(1);
-    expect(generateStructuredMock).toHaveBeenCalledTimes(1);
+    expect(summaryCalls()).toHaveLength(1);
     expect(digestUpsertMock).toHaveBeenCalledTimes(2);
     // 各ユーザーのエントリは自分のお気に入りの表記で載る
     const fullNames = digestUpsertMock.mock.calls.map((call) => call[0].create.entries[0].fullName);
@@ -498,7 +530,7 @@ describe('runDailyDigest', () => {
 
     const result = await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).not.toHaveBeenCalled();
+    expect(summaryCalls()).toHaveLength(0);
     expect(digestUpsertMock).not.toHaveBeenCalled();
     expect(result.windows[1].digests).toEqual({
       created: 0,
@@ -522,7 +554,7 @@ describe('runDailyDigest', () => {
 
     const result = await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).not.toHaveBeenCalled();
+    expect(summaryCalls()).toHaveLength(0);
     expect(digestUpsertMock).toHaveBeenCalledTimes(1);
     expect(digestUpsertMock.mock.calls[0][0].where.cacheKey).toBe('digest:2026-07-25:user_1');
     expect(digestUpsertMock.mock.calls[0][0].update.entries[0]).toMatchObject({
@@ -587,7 +619,7 @@ describe('runDailyDigest', () => {
 
     const result = await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).not.toHaveBeenCalled();
+    expect(summaryCalls()).toHaveLength(0);
     expect(digestUpsertMock.mock.calls[0][0].create.entries[0]).toMatchObject({
       headline: '既存見出し',
       summary: '・既存要約',
@@ -601,7 +633,7 @@ describe('runDailyDigest', () => {
 
     const result = await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).not.toHaveBeenCalled();
+    expect(summaryCalls()).toHaveLength(0);
     expect(digestUpsertMock).toHaveBeenCalledTimes(2);
     expect(digestUpsertMock.mock.calls[0][0].create.entries[0]).toMatchObject({
       summary: null,
@@ -630,7 +662,7 @@ describe('runDailyDigest', () => {
 
     const result = await runDailyDigest(NOW);
 
-    expect(generateStructuredMock).not.toHaveBeenCalled();
+    expect(summaryCalls()).toHaveLength(0);
     expect(digestUpsertMock).not.toHaveBeenCalled();
     expect(result.windows[0].digests.noActivity).toBe(2);
     expect(result.windows[1].digests.noActivity).toBe(2);

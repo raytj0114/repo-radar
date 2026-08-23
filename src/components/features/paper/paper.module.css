@@ -303,6 +303,47 @@
   text-align: justify;
 }
 
+/* 観測手記（コラム。Issue #59）。02モックの .column-box / .tate を復元したもので、
+   朱を「面」で使うのは題字の印（.seal）とこの縦帯だけ。帯そのものが
+   「これは観測所の手記であって購読台帳ではない」という格付けの標識になっている。
+   縮刷版では帯を出さず .kanban へ畳む（縮刷の作法＋三色原則）。
+   ⚠️ #67 でこの2クラスは一度削除された。CSS Modulesはクラスが消えても className="undefined" に
+   なるだけでテキスト検査は緑のまま通るため、E2Eが writing-mode と朱の地色を computed style で見張る */
+.columnBox {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+}
+.tate {
+  writing-mode: vertical-rl;
+  background: var(--shu);
+  color: var(--paper);
+  font-family: var(--gothic);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.5em;
+  /* 縦組みのletter-spacingは最後の1字の後ろにも空きを作るので、下側のpaddingで相殺して字面を中央に置く */
+  padding: 14px 7px 7px;
+  margin: 0;
+  flex: none;
+}
+.columnBody {
+  font-size: 13.5px;
+  text-align: justify;
+}
+.columnBody p {
+  margin: 0;
+  text-indent: 1em;
+}
+/* 縮刷版に畳んだ手記の据え。紙面の看板（.kanban）は必ず罫の直下に立つ語彙なので、
+   目次の点線の後にぶら下げると錨を失って浮いて見える。合本の内側の仕切りには
+   節の墨罫（.section）でなく細罫（--rule）を敷く */
+.foldedColumn {
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+  padding-top: 10px;
+}
+
 /* 綴じた号（縮刷版の合本。Issue #67で全号をこの一形式に統一）。
    行は「日付　曜日　第N号　総括」、開くと目次（digest-entry-list）が現れる。
    縮刷版の朱はこの ▶（::marker）と目次の破札（.markShu）だけに絞る（三色原則） */
@@ -678,6 +719,11 @@
   .mid,
   .low {
     grid-template-columns: 1fr;
+  }
+  /* 段が1列に畳まれると本文が縦に伸びる。stretch のままだと4文字の看板のために
+     朱の帯が数百px の柱になってしまうので、帯は頭に揃えて本文の丈から切り離す */
+  .columnBox {
+    align-items: flex-start;
   }
   .mid > div + div,
   .low > div + div {

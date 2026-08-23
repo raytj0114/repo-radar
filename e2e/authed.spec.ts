@@ -5,7 +5,9 @@ import {
   E2E_DIGEST,
   E2E_DIGEST_ENTRIES,
   E2E_FAVORITES,
+  E2E_FOUNDED_COLUMN,
   E2E_FOUNDED_DIGEST_ENTRIES,
+  E2E_TODAY_COLUMN,
   E2E_TODAY_DIGEST_ENTRIES,
   FAILING_RELEASES_NAME,
   MISSING_OWNER,
@@ -112,6 +114,24 @@ test.describe('紙面（トップ）', () => {
     // `▲300` は `▲300※` にもマッチするため、観測日の読み戻しが1日ずれても緑のまま通ってしまう
     await expect(page.getByRole('cell', { name: '前日比 300増', exact: true })).toBeVisible();
     await expect(page.getByRole('cell', { name: '直近観測比 120減', exact: true })).toBeVisible();
+
+    // 観測手記（Issue #59）: 下段左に縦書きの朱帯を添えて組む。
+    // ⚠️ 見えている文字だけでなく computed style を必ず見ること —— CSS Modulesのクラスが
+    // 消えても className="undefined" になるだけで、テキスト検査は緑のまま通る
+    // （#67 で .columnBox/.tate が実際に消えた。#41 の stampOn と同じ罠）
+    const columnBand = page.getByRole('heading', { name: '観測手記' });
+    await expect(columnBand).toBeVisible();
+    await expect(columnBand).toHaveCSS('writing-mode', 'vertical-rl');
+    await expect(columnBand).toHaveCSS('background-color', 'rgb(166, 58, 46)'); // 朱
+    await expect(columnBand).toHaveCSS('color', 'rgb(246, 240, 227)'); // 紙
+    for (const paragraph of E2E_TODAY_COLUMN.split('\n')) {
+      await expect(page.getByText(paragraph)).toBeVisible();
+    }
+    // 手記は散文だけで組む。銘柄へリンクを張ると購読台帳（自分ごとの索引）の顔になるため
+    const columnBox = page.locator('main [class*="columnBox"]');
+    await expect(columnBox.locator('a')).toHaveCount(0);
+    // 手記は無署名（記事の（観測員）は記者の署名で、手記は紙そのものの声）
+    await expect(columnBox.getByText('（観測員）')).toHaveCount(0);
 
     // 天気: /rate_limit モック（4999/5000）→ 晴
     await expect(page.getByText('4,999 ／ 5,000')).toBeVisible();
@@ -241,6 +261,14 @@ test.describe('縮刷版', () => {
     await expect(open.getByRole('link', { name: 'v2.5.0' })).toBeVisible();
     await expect(open.getByText(/v2\.5\.0/)).toHaveCount(1);
     await expect(open.getByText('octocat/observability-dashboard-toolkit')).toBeVisible();
+
+    // 観測手記（Issue #59）は目次の後に添えるが、**縦帯は畳んで看板と本文だけ**にする
+    // （縮刷の作法。縮刷版の朱は合本行の▶と目次の破札だけ、という三色原則とも一致する）
+    await expect(open.getByText('観測手記')).toBeVisible();
+    for (const paragraph of E2E_FOUNDED_COLUMN.content.split('\n')) {
+      await expect(open.getByText(paragraph)).toBeVisible();
+    }
+    await expect(page.locator('main [class*="tate"]')).toHaveCount(0);
 
     // 目次は再発見の索引: 要約全文・noteless/生成失敗の注記（Issue #36の区別はデータに残る）・
     // 【破壊的変更】表記・スラッシュ日付（和文統一）は刷らない。

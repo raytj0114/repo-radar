@@ -27,6 +27,8 @@ const RUN_RESULT = {
       digests: { created: 1, repaired: 0, unchanged: 0, kept: 0, noActivity: 0, failed: 0 },
     },
   ],
+  // 観測手記の結果（Issue #59）。ルートは runDailyDigest の戻りをそのまま返すだけ
+  columns: [{ date: '2026-07-25', status: 'generated' }],
 };
 
 beforeEach(() => {

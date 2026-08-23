@@ -86,13 +86,15 @@ export function composeSummaryText(lines: string[]): string {
 
 const codeFencePattern = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/;
 
-function stripCodeFence(raw: string): string {
+/** モデルが JSON をコードフェンスで包んで返すことがあるので剥がす（手記のパーサ (column.ts) と共有） */
+export function stripCodeFence(raw: string): string {
   const trimmed = raw.trim();
   const fenced = codeFencePattern.exec(trimmed);
   return fenced ? fenced[1].trim() : trimmed;
 }
 
-function looksLikeJson(text: string): boolean {
+/** JSONとして読めなかった出力が「素のテキスト」か「壊れたJSON」かの判別（column.ts と共有） */
+export function looksLikeJson(text: string): boolean {
   return text.startsWith('{') || text.startsWith('[');
 }
 

@@ -1,15 +1,17 @@
 import { execSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
-import { dailyDigestKey } from '@/lib/github/cache-key';
+import { dailyColumnKey, dailyDigestKey } from '@/lib/github/cache-key';
 import {
   E2E_DATABASE_URL,
   E2E_DIGEST,
   E2E_DIGEST_ENTRIES,
   E2E_EMPTY_USER,
   E2E_FAVORITES,
+  E2E_FOUNDED_COLUMN,
   E2E_FOUNDED_DIGEST_ENTRIES,
   E2E_GITHUB_ACCOUNT,
   E2E_STAR_SNAPSHOTS,
+  E2E_TODAY_COLUMN,
   E2E_TODAY_DIGEST_ENTRIES,
   E2E_USER,
   e2eDigestDay,
@@ -119,6 +121,34 @@ async function seed(): Promise<void> {
         },
       });
     }
+
+    // 観測手記（Issue #59）。ユーザーに紐づかないので日付ごとに1本。
+    // 当日窓と翌日窓の2日分を入れるのは朝刊シードと同じ理由（21:00 UTC境界を跨いでも
+    // 一面の手記が休載へ落ちないようにする）。過去号の1本は縮刷版の畳んだ組みを検証する
+    await prisma.dailyColumn.deleteMany({});
+    for (const dayOffset of [0, 1]) {
+      const day = e2eDigestDay(dayOffset);
+      const date = new Date(`${day}T00:00:00Z`);
+      await prisma.dailyColumn.create({
+        data: {
+          cacheKey: dailyColumnKey(date),
+          date,
+          content: E2E_TODAY_COLUMN,
+          promptVersion: 1,
+          model: 'e2e-seed',
+        },
+      });
+    }
+    const foundedColumnDate = new Date(`${E2E_FOUNDED_COLUMN.date}T00:00:00Z`);
+    await prisma.dailyColumn.create({
+      data: {
+        cacheKey: dailyColumnKey(foundedColumnDate),
+        date: foundedColumnDate,
+        content: E2E_FOUNDED_COLUMN.content,
+        promptVersion: 1,
+        model: 'e2e-seed',
+      },
+    });
 
     // 購読ゼロの読者（Issue #65 の御購読の御案内）。観測域も号も持たせない。
     // 前回実行の残骸を消すのは、購読が1件でも残ると一面が休載へ倒れて検証が回らないため

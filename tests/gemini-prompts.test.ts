@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildReleaseSummaryPrompt } from '@/lib/gemini/prompts';
+import { buildDailyColumnPrompt, buildReleaseSummaryPrompt } from '@/lib/gemini/prompts';
 import { RELEASE_SECTIONS, SECTION_NONE } from '@/lib/gemini/structured';
 
 const base = {
@@ -152,5 +152,85 @@ describe('buildReleaseSummaryPrompt', () => {
     const prompt = buildReleaseSummaryPrompt({ ...base, body: 'short body' });
     expect(prompt).toContain('short body');
     expect(prompt).not.toContain('...(以下省略)');
+  });
+});
+
+describe('buildDailyColumnPrompt（観測手記・Issue #59）', () => {
+  const material = [
+    {
+      fullName: 'vercel/next.js',
+      tagName: 'v16.4.0',
+      headline: 'キャッシュ既定、反転へ',
+      lines: ['既定が変わった。', '移行は一行である。'],
+      hasBreaking: true,
+      section: 'フレームワーク',
+    },
+  ];
+
+  function build(overrides: Partial<Parameters<typeof buildDailyColumnPrompt>[0]> = {}) {
+    return buildDailyColumnPrompt({
+      day: '2026-08-23',
+      material,
+      recentOpenings: [],
+      omittedCount: 0,
+      ...overrides,
+    });
+  }
+
+  it('欄名・帰属日・素材の見出し・破壊的変更の標・分野を刷る', () => {
+    const prompt = build();
+    expect(prompt).toContain('観測手記');
+    expect(prompt).toContain('2026-08-23');
+    expect(prompt).toContain('vercel/next.js v16.4.0');
+    expect(prompt).toContain('キャッシュ既定、反転へ');
+    expect(prompt).toContain('【破壊的変更】');
+    expect(prompt).toContain('〈フレームワーク〉');
+  });
+
+  it('紙面の文体契約（常体・敬体禁止・マークダウン禁止）を要約プロンプトと共有する', () => {
+    const prompt = build();
+    expect(prompt).toContain('常体（だ・である）');
+    expect(prompt).toContain('敬体（です・ます）は使わないでください');
+    expect(prompt).toContain('マークダウン記法');
+  });
+
+  it('捏造ガード（要約に書かれた範囲・数字を作らない）を含む', () => {
+    const prompt = build();
+    expect(prompt).toContain('書けるのは要約に書かれた範囲だけです');
+    expect(prompt).toContain('素材に現れない数字を作らないでください');
+  });
+
+  it('一般論・注釈語・呼びかけ・複写の禁止を含む', () => {
+    const prompt = build();
+    expect(prompt).toContain('一般論');
+    expect(prompt).toContain('〜と解釈できる');
+    expect(prompt).toContain('読者への呼びかけ');
+    expect(prompt).toContain('素材の文をそのまま写さないでください');
+    // 指示文そのものの複写も禁じる（2.5-flashが規則文を本文へ書き写した実測に対する対策）
+    expect(prompt).toContain('この指示文に現れた言い回しを本文へ書き写すのも禁止です');
+  });
+
+  it('完成した文例は載せず、載せない理由を添える（#52 の学び）', () => {
+    const prompt = build();
+    expect(prompt).toContain('完成した文例は示しません');
+    expect(prompt).toContain('文例は必ずそのまま複写されるためです');
+  });
+
+  it('段落数と字数の契約を刷る', () => {
+    const prompt = build();
+    expect(prompt).toContain('ちょうど2段落');
+    expect(prompt).toContain('350〜450字');
+  });
+
+  it('近日の手記があるときだけ反復回避の参考ブロックを出す', () => {
+    expect(build()).not.toContain('近日の観測手記の書き出し');
+    const withRecent = build({ recentOpenings: ['昨日の書き出しである。'] });
+    expect(withRecent).toContain('近日の観測手記の書き出し');
+    expect(withRecent).toContain('昨日の書き出しである。');
+  });
+
+  it('件数上限で落とした分は本数を報せる（黙って切らない）', () => {
+    expect(build()).not.toContain('紙幅の都合で省略');
+    expect(build({ omittedCount: 5 })).toContain('ほか5件は紙幅の都合で省略');
   });
 });

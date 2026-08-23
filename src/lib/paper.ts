@@ -136,6 +136,22 @@ export function summaryParagraphs(summary: string | null): string[] {
     .map((line) => (/[。．！？]$/.test(line) ? line : `${line}。`));
 }
 
+/**
+ * 観測手記の content（改行区切り）を段落に起こす（Issue #59）。
+ *
+ * `summaryParagraphs` を流用してはならない: あれは行頭の「・」を剥がして句点を補う関数で、
+ * 「。」や「」」で正しく終わっている随筆の文を書き換えてしまう。逆に `composeSummaryText` の
+ * 「・」付けは箇条書きの作法で、地の文の段落には合わない。似ているのは保存形式（改行区切り）だけで、
+ * 契約が違うので統合しないこと。
+ */
+export function columnParagraphs(content: string | null): string[] {
+  if (!content) return [];
+  return content
+    .split('\n')
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph.length > 0);
+}
+
 export type LeadBody = {
   /** 事実の段落。契約の形が崩れていた要約は全行がここに載る（従来表示） */
   paragraphs: string[];

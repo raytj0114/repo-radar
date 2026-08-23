@@ -285,12 +285,15 @@ describe('buildRepoHistoryPrompt（依存の系譜・Issue #60）', () => {
 
   it('歴史記述の型と文体契約を刷る（随筆でなく来歴・常体・マークダウン禁止・漢数字の年）', () => {
     const prompt = build();
-    expect(prompt).toContain('これは随筆ではなく歴史記述です');
+    expect(prompt).toContain('「この年表の形が何を語っているか」を読むこと');
     expect(prompt).toContain('敬体（です・ます）は使わないでください');
     expect(prompt).toContain('マークダウン記法は使わず');
     expect(prompt).toContain('年・月は漢数字で書いてください');
-    expect(prompt).toContain('ちょうど3段落');
-    expect(prompt).toContain('450〜650字');
+    expect(prompt).toContain('ちょうど2段落');
+    expect(prompt).toContain('200〜400字');
+    // 数字の節度（第2版。初版のプレビュー実生成が目録化した対策）
+    expect(prompt).toContain('多くて三つ');
+    expect(prompt).toContain('先行版の名を本文に書くのは禁止');
     // 題は「〈製品名〉——〈読みの主題〉」の型
     expect(prompt).toContain('〈製品名〉——〈読みの主題〉');
   });

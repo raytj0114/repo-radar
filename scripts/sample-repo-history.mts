@@ -201,6 +201,12 @@ for (const sample of SAMPLES) {
     (token) => !materialTextLower.includes(token.toLowerCase())
   );
 
+  // 数字の節度（プロンプト第2版）: バージョン番号は多くて3つ・先行版の名は書かない。
+  // 初版のプレビュー実生成で「v15.5.11からv15.5.23に至る」「canary.14」と年表の写しに
+  // なったことへの対策で、破ると読み物でなく目録に戻る
+  const versionTokens = [...body.matchAll(/v?d+.d+(?:.d+)?/g)].map((m) => m[0]);
+  const prereleaseWords = [...body.matchAll(/canary|beta|rc|alpha/gi)].map((m) => m[0]);
+
   // 複写ガード: 抜粋の一文（20字以上の断片）を丸写ししていないか
   const copiedExcerpt = material.excerpts.some((entry: { body: string }) =>
     entry.body
@@ -245,6 +251,14 @@ for (const sample of SAMPLES) {
     ['注釈語で結んでいない', !BANNED_ANNOTATIONS.some((word) => body.includes(word))],
     ['一般論の常套句が無い', !BANNED_GENERALITIES.some((word) => body.includes(word))],
     ['読者への呼びかけ・指示が無い', !BANNED_ADDRESSING.some((word) => body.includes(word))],
+    [
+      `バージョン番号が3つ以内（実測${versionTokens.length}: ${versionTokens.join(' / ') || 'なし'}）`,
+      versionTokens.length <= 3,
+    ],
+    [
+      `先行版の名（canary/beta/rc/alpha）を書いていない${prereleaseWords.length > 0 ? `（${prereleaseWords.join(' / ')}）` : ''}`,
+      prereleaseWords.length === 0,
+    ],
     // --- 目玉: 年代の捏造を機械で見張る（実在しない年） ---
     [
       `漢数字の年がすべて素材に実在する${ungroundedYears.length > 0 ? `（捏造疑い: ${ungroundedYears.join(' / ')}）` : ''}`,

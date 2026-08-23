@@ -8,17 +8,13 @@ import {
 } from '@/lib/gemini/history';
 
 const title = 'express——十年の静止、その後';
-const paragraphs = [
-  '一段落目である。誕生の頃を書く。',
-  '二段落目である。節目を書く。',
-  '三段落目である。現在地で結ぶ。',
-];
+const paragraphs = ['一段落目である。来歴の弧を書く。', '二段落目である。年表の読みで結ぶ。'];
 const valid = JSON.stringify({ title, paragraphs });
 
 describe('REPO_HISTORY_PROMPT_VERSION', () => {
-  it('世代は1（リリース要約・観測手記の世代とは独立に進める）', () => {
+  it('世代は2（初版はプレビュー実生成の編集長裁定で改稿。本番投入は第2版から）', () => {
     // 世代交代を「意図的な変更」に留めるための固定。上げるときはこの行も一緒に直す
-    expect(REPO_HISTORY_PROMPT_VERSION).toBe(1);
+    expect(REPO_HISTORY_PROMPT_VERSION).toBe(2);
   });
 });
 
@@ -47,11 +43,11 @@ describe('parseStructuredRepoHistory', () => {
 
   it('段落数が違う出力は受理しない', () => {
     expect(
-      parseStructuredRepoHistory(JSON.stringify({ title, paragraphs: paragraphs.slice(0, 2) }))
+      parseStructuredRepoHistory(JSON.stringify({ title, paragraphs: paragraphs.slice(0, 1) }))
     ).toEqual({ ok: false, fallbackText: null });
     expect(
       parseStructuredRepoHistory(
-        JSON.stringify({ title, paragraphs: [...paragraphs, '四段落目である。'] })
+        JSON.stringify({ title, paragraphs: [...paragraphs, '三段落目である。'] })
       )
     ).toEqual({ ok: false, fallbackText: null });
   });

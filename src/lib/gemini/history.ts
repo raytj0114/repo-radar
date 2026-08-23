@@ -7,19 +7,25 @@ import { looksLikeJson, stripCodeFence } from '@/lib/gemini/structured';
 
 /**
  * プロンプト世代。リリース要約・観測手記の世代とは**独立**に進める。
- * 1 = 初版（題+3段落・約500字の歴史記述。捏造ガード・年は漢数字・データ由来のみ）
+ * 1 = 初版（題+3段落・約500字）。本番未投入のままプレビュー実生成の編集長裁定で改稿
+ * 2 = 第2版（題+2段落・約300字=モックの寸法。後半は年表の読み・バージョン列挙の禁止）
  */
-export const REPO_HISTORY_PROMPT_VERSION = 1;
+export const REPO_HISTORY_PROMPT_VERSION = 2;
 
-/** 段落数。プロンプト・responseSchema・Zod検証で同じ値を使う（連載欄の2段組に収まる丈） */
-export const HISTORY_PARAGRAPH_COUNT = 3;
+/**
+ * 段落数。プロンプト・responseSchema・Zod検証で同じ値を使う。
+ * モック02の連載と同じ2段落（前半=来歴の弧・後半=年表の読み）。初版は3段落・450〜650字で
+ * 実装したが、プレビュー実生成で編集長裁定「量がやたら多い・目録的」——枠を広げた分だけ
+ * モデルがバージョン列挙で埋めることが分かり、モックの寸法へ戻した（プロンプト第2版）。
+ */
+export const HISTORY_PARAGRAPH_COUNT = 2;
 
 /**
  * 総字数の目安。**Zodでは検証しない** —— 数百字の読み物でリトライ枠を焼くのは割に合わない
  * （観測手記と同じ判断）。字数はサンプラ（scripts/sample-repo-history.mts）の機械チェックで見る。
  */
-export const HISTORY_CHARS_MIN = 450;
-export const HISTORY_CHARS_MAX = 650;
+export const HISTORY_CHARS_MIN = 200;
+export const HISTORY_CHARS_MAX = 400;
 
 /** 題の上限字数。これはZodでも検証する（題が本文化した出力は形式不良として作り直させる） */
 export const HISTORY_TITLE_MAX_CHARS = 40;

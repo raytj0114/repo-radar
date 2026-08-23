@@ -84,7 +84,7 @@ const REPOSITORY: Repository = {
 
 const HISTORY = {
   title: 'express——十年の静止、その後',
-  paragraphs: ['一段落目である。', '二段落目である。', '三段落目である。'],
+  paragraphs: ['一段落目である。', '二段落目である。'],
 };
 
 describe('isMajorTag', () => {
@@ -312,7 +312,7 @@ describe('ensureRepoHistory', () => {
       fullName: 'expressjs/express',
       title: HISTORY.title,
       content: HISTORY.paragraphs.join('\n'),
-      promptVersion: 1,
+      promptVersion: 2,
       model: 'gemini-3.6-flash',
     });
   });

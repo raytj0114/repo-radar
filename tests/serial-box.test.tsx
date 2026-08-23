@@ -3,11 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { SerialBox } from '@/components/features/paper/serial-box';
 
-const PARAGRAPHS = [
-  '一段落目である。誕生の頃を書く。',
-  '二段落目である。節目を書く。',
-  '三段落目である。現在地で結ぶ。',
-];
+const PARAGRAPHS = ['一段落目である。来歴の弧を書く。', '二段落目である。年表の読みで結ぶ。'];
 
 afterEach(() => {
   cleanup();

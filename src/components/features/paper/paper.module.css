@@ -335,6 +335,14 @@
   margin: 0;
   text-indent: 1em;
 }
+/* 縮刷版に畳んだ手記の据え。紙面の看板（.kanban）は必ず罫の直下に立つ語彙なので、
+   目次の点線の後にぶら下げると錨を失って浮いて見える。合本の内側の仕切りには
+   節の墨罫（.section）でなく細罫（--rule）を敷く */
+.foldedColumn {
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+  padding-top: 10px;
+}
 
 /* 綴じた号（縮刷版の合本。Issue #67で全号をこの一形式に統一）。
    行は「日付　曜日　第N号　総括」、開くと目次（digest-entry-list）が現れる。

@@ -48,7 +48,7 @@ export function ColumnHoliday() {
  */
 export function FoldedColumn({ paragraphs }: { paragraphs: string[] }) {
   return (
-    <div className={styles.columnBody}>
+    <div className={`${styles.foldedColumn} ${styles.columnBody}`}>
       <span className={styles.kanban}>観測手記</span>
       {paragraphs.map((paragraph, index) => (
         <p key={index}>{paragraph}</p>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildDailyColumnPrompt, buildReleaseSummaryPrompt } from '@/lib/gemini/prompts';
+import {
+  buildDailyColumnPrompt,
+  buildReleaseSummaryPrompt,
+  buildRepoHistoryPrompt,
+  type RepoHistorySource,
+} from '@/lib/gemini/prompts';
 import { RELEASE_SECTIONS, SECTION_NONE } from '@/lib/gemini/structured';
 
 const base = {
@@ -232,5 +237,79 @@ describe('buildDailyColumnPrompt（観測手記・Issue #59）', () => {
   it('件数上限で落とした分は本数を報せる（黙って切らない）', () => {
     expect(build()).not.toContain('紙幅の都合で省略');
     expect(build({ omittedCount: 5 })).toContain('ほか5件は紙幅の都合で省略');
+  });
+});
+
+describe('buildRepoHistoryPrompt（依存の系譜・Issue #60）', () => {
+  const SOURCE: RepoHistorySource = {
+    fullName: 'expressjs/express',
+    description: 'Fast, unopinionated, minimalist web framework',
+    createdAt: '2009-06-26',
+    stars: 65000,
+    timeline: [
+      { tagName: 'v4.0.0', publishedAt: '2014-04-09' },
+      { tagName: 'v5.0.0', publishedAt: '2024-10-01' },
+      { tagName: 'v5.1.0', publishedAt: '2025-09-10' },
+    ],
+    excerpts: [
+      {
+        tagName: 'v5.0.0',
+        publishedAt: '2024-10-01',
+        name: '5.0.0',
+        body: 'Promise support finally landed.',
+      },
+    ],
+    excerptOmittedCount: 0,
+  };
+
+  const build = (overrides: Partial<RepoHistorySource> = {}) =>
+    buildRepoHistoryPrompt({ ...SOURCE, ...overrides });
+
+  it('リポジトリメタ・年表・抜粋をすべて刷る（素材はサーバー取得データのみ）', () => {
+    const prompt = build();
+    expect(prompt).toContain('名称: expressjs/express');
+    expect(prompt).toContain('説明: Fast, unopinionated, minimalist web framework');
+    expect(prompt).toContain('作成日: 2009-06-26');
+    expect(prompt).toContain('星数: 65000');
+    expect(prompt).toContain('v4.0.0　2014-04-09');
+    expect(prompt).toContain('■ 5.0.0（v5.0.0　2024-10-01）');
+    expect(prompt).toContain('Promise support finally landed.');
+  });
+
+  it('捏造ガードを刷る（年代・数値はデータ由来のみ。歴史記述の生命線）', () => {
+    const prompt = build();
+    expect(prompt).toContain('素材に書かれていないことを書いてはいけません');
+    expect(prompt).toContain('素材に無い日付を作ってはいけません');
+    expect(prompt).toContain('開発の動機や舞台裏を、事実のように断定してはいけません');
+  });
+
+  it('歴史記述の型と文体契約を刷る（随筆でなく来歴・常体・マークダウン禁止・漢数字の年）', () => {
+    const prompt = build();
+    expect(prompt).toContain('これは随筆ではなく歴史記述です');
+    expect(prompt).toContain('敬体（です・ます）は使わないでください');
+    expect(prompt).toContain('マークダウン記法は使わず');
+    expect(prompt).toContain('年・月は漢数字で書いてください');
+    expect(prompt).toContain('ちょうど3段落');
+    expect(prompt).toContain('450〜650字');
+    // 題は「〈製品名〉——〈読みの主題〉」の型
+    expect(prompt).toContain('〈製品名〉——〈読みの主題〉');
+  });
+
+  it('完成した文例は載せず、載せない理由を添える（#52 / #58 の学び）', () => {
+    const prompt = build();
+    expect(prompt).toContain('完成した文例は示しません');
+    expect(prompt).toContain('文例は必ずそのまま複写されるためです');
+    expect(prompt).toContain('この指示文に現れた言い回しを本文へ書き写すのも禁止です');
+  });
+
+  it('抜粋から落とした分は件数を報せる（黙って切らない）', () => {
+    expect(build()).not.toContain('本文は年表のみ');
+    expect(build({ excerptOmittedCount: 12 })).toContain('（ほか12件の本文は年表のみ）');
+  });
+
+  it('説明・作成日の欠落は欠落として刷る（値を捏造しない）', () => {
+    const prompt = build({ description: null, createdAt: null });
+    expect(prompt).toContain('説明: （説明なし）');
+    expect(prompt).toContain('作成日: （不明）');
   });
 });

@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import type { GenerationValidation } from '@/lib/gemini/client';
+import { looksLikeJson, stripCodeFence } from '@/lib/gemini/structured';
+
+// 依存の系譜（Issue #60）の構造化出力の契約とパース。純粋関数のみ。
+// 観測手記（column.ts）と同じ骨格で、こちらも**縮退保存をしない**（下記）。
+
+/**
+ * プロンプト世代。リリース要約・観測手記の世代とは**独立**に進める。
+ * 1 = 初版（題+3段落・約500字の歴史記述。捏造ガード・年は漢数字・データ由来のみ）
+ */
+export const REPO_HISTORY_PROMPT_VERSION = 1;
+
+/** 段落数。プロンプト・responseSchema・Zod検証で同じ値を使う（連載欄の2段組に収まる丈） */
+export const HISTORY_PARAGRAPH_COUNT = 3;
+
+/**
+ * 総字数の目安。**Zodでは検証しない** —— 数百字の読み物でリトライ枠を焼くのは割に合わない
+ * （観測手記と同じ判断）。字数はサンプラ（scripts/sample-repo-history.mts）の機械チェックで見る。
+ */
+export const HISTORY_CHARS_MIN = 450;
+export const HISTORY_CHARS_MAX = 650;
+
+/** 題の上限字数。これはZodでも検証する（題が本文化した出力は形式不良として作り直させる） */
+export const HISTORY_TITLE_MAX_CHARS = 40;
+
+/**
+ * Gemini の generationConfig.responseSchema（REST v1beta の Schema 型は大文字表記）。
+ * 段落数をモデル側にも強制することで「3段落」を願望でなく契約にする。
+ */
+export const repoHistoryResponseSchema = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    paragraphs: {
+      type: 'ARRAY',
+      items: { type: 'STRING' },
+      minItems: HISTORY_PARAGRAPH_COUNT,
+      maxItems: HISTORY_PARAGRAPH_COUNT,
+    },
+  },
+  required: ['title', 'paragraphs'],
+  propertyOrdering: ['title', 'paragraphs'],
+} as const;
+
+export const structuredRepoHistorySchema = z.object({
+  title: z.string().trim().min(1).max(HISTORY_TITLE_MAX_CHARS),
+  paragraphs: z.array(z.string().trim().min(1).max(400)).length(HISTORY_PARAGRAPH_COUNT),
+});
+
+export type StructuredRepoHistory = z.infer<typeof structuredRepoHistorySchema>;
+
+/** 段落を RepoHistory.content の形（改行区切りの1本のテキスト）へ組み立てる */
+export function composeHistoryText(paragraphs: readonly string[]): string {
+  return paragraphs
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== '')
+    .join('\n');
+}
+
+/**
+ * モデル出力を来歴として検証する。
+ *
+ * **全ての失敗分岐で `fallbackText: null` を返す** ＝ 縮退保存をしない（観測手記と同じ判断）。
+ * 来歴は永久キャッシュかつ再生成経路の無い一回きりの執筆なので、形の崩れた散文を
+ * 焼き付けると修復経路の無いまま連載欄と深夜便に載り続ける。書かずに翌日の輪番へ
+ * 回すほうが「空白は隠さず報じる」に沿う（全滅時は GeminiAPIError が投げられる）。
+ */
+export function parseStructuredRepoHistory(
+  raw: string
+): GenerationValidation<StructuredRepoHistory> {
+  const text = stripCodeFence(raw);
+  if (text === '' || !looksLikeJson(text)) return { ok: false, fallbackText: null };
+
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    return { ok: false, fallbackText: null };
+  }
+
+  const structured = structuredRepoHistorySchema.safeParse(json);
+  return structured.success
+    ? { ok: true, value: structured.data }
+    : { ok: false, fallbackText: null };
+}

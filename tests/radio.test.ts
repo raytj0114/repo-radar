@@ -4,6 +4,7 @@ import { pickFrontPage, type PaperDate, type SilentRow, type Weather } from '@/l
 import {
   buildOutageStations,
   buildStations,
+  composeNightBroadcast,
   composeScheduledBroadcast,
   composeWeatherBroadcast,
   NIGHT_STANDBY_SEGMENTS,
@@ -12,9 +13,12 @@ import {
   toSpokenDateJa,
   toSpokenDayJa,
   toSpokenRepo,
+  toSpokenSentences,
   toSpokenSpan,
   toSpokenSummary,
   toSpokenTag,
+  toSpokenTitle,
+  type NightBroadcastInput,
   type RadioSegment,
 } from '@/lib/radio';
 
@@ -320,10 +324,40 @@ describe('局の組み立て', () => {
     expect(stations.find((station) => station.id === 'r1')?.loop).toBeUndefined();
   });
 
-  it('深夜便は開局前なので休止告知だけを流す', () => {
+  it('深夜便は来歴が無ければ休止告知に倒す（#60開局後の縮退）', () => {
     expect(stations.find((station) => station.id === 'nb')?.segments).toEqual([
       ...NIGHT_STANDBY_SEGMENTS,
     ]);
+  });
+
+  it('深夜便は来歴があれば朗読を流す（声の設定は #32 のまま）', () => {
+    const night: NightBroadcastInput = {
+      installmentNumber: 131,
+      fullName: 'expressjs/express',
+      title: 'express——十年の静止、その後',
+      paragraphs: ['一段落目である。二文目もある。', '二段落目である。'],
+    };
+    const withNight = buildStations(
+      {
+        paper: PAPER,
+        entries: [entry({})],
+        front: pickFrontPage([entry({})]),
+        weather: WEATHER,
+        rateLimit: RATE_LIMIT,
+      },
+      {
+        paper: PAPER,
+        silent: [],
+        observation: 'complete',
+        weather: WEATHER,
+        rateLimit: RATE_LIMIT,
+      },
+      night
+    );
+    const nb = withNight.find((station) => station.id === 'nb');
+    expect(transcript(nb?.segments ?? [])).toContain('依存の系譜、第百三十一回');
+    // 声は #32 の VOICE.nb 準拠（低速・低音・深夜の声・チャイム）
+    expect(nb).toMatchObject({ rate: 0.82, pitch: 0.72, night: true, signal: 'chime' });
   });
 
   it('縮退時も全局が休止を告げる（無音にはしない）', () => {
@@ -340,5 +374,59 @@ describe('局の組み立て', () => {
         expect(segment.text.trim().length).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe('composeNightBroadcast（深夜便・依存の系譜の朗読。Issue #60）', () => {
+  const NIGHT: NightBroadcastInput = {
+    installmentNumber: 3,
+    fullName: 'expressjs/express',
+    title: 'express——十年の静止、その後',
+    paragraphs: ['一文目である。二文目である。', '三文目である。'],
+  };
+
+  it('枠組み→題と銘柄→本文（文ごと）→結びの順に読む', () => {
+    const segments = composeNightBroadcast(NIGHT);
+    const texts = segments.map((segment) => segment.text);
+    expect(texts).toEqual([
+      'ジェイ、オー、アール、アール、第二放送。深夜便の時間です。',
+      '今夜の一枚は、依存の系譜、第三回。',
+      'express、十年の静止、その後。expressjs、expressの、来歴です。',
+      '一文目である。',
+      '二文目である。',
+      '三文目である。',
+      'それでは、また明晩。周波数は、そのままで。',
+    ]);
+  });
+
+  it('段落の頭は長い間・段落の中は短い間で読む（深夜の間合い）', () => {
+    const segments = composeNightBroadcast(NIGHT);
+    // 本文は index 3〜5。段落頭（3, 5）は 1600ms、段落中（4）は 900ms
+    expect(segments[3].pre).toBe(1600);
+    expect(segments[4].pre).toBe(900);
+    expect(segments[5].pre).toBe(1600);
+  });
+
+  it('空の段落を読ませない', () => {
+    const segments = composeNightBroadcast({ ...NIGHT, paragraphs: ['', '一文だけ。'] });
+    for (const segment of segments) {
+      expect(segment.text.trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('toSpokenTitle / toSpokenSentences', () => {
+  it('題の全角ダッシュは読点に均す（音にならない記号を残さない）', () => {
+    expect(toSpokenTitle('express——十年の静止、その後')).toBe('express、十年の静止、その後');
+    expect(toSpokenTitle('——先頭と末尾——')).toBe('先頭と末尾');
+  });
+
+  it('段落を句点で文に割る（末尾に句点の無い文も落とさない）', () => {
+    expect(toSpokenSentences('一文目である。二文目である。')).toEqual([
+      '一文目である。',
+      '二文目である。',
+    ]);
+    expect(toSpokenSentences('句点で終わらない')).toEqual(['句点で終わらない']);
+    expect(toSpokenSentences('')).toEqual([]);
   });
 });

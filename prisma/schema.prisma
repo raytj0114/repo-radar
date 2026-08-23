@@ -131,3 +131,19 @@ model DailyColumn {
 
   @@index([date])
 }
+
+// 依存の系譜（Issue #60）。cacheKey = "history:owner/repo"（小文字正規化）
+// 1リポジトリ1回・**永久キャッシュ**: 来歴は書いた時点の観測で、育ちは片方向（原則9）。
+// 既存行は決して再生成しない（upsert の update は空）。行は削除しない——
+// createdAt 昇順の位置+1が「第N回」の回番号そのものになる（列では持たず導出する）。
+// 1回の生成が紙面の連載欄と深夜便の朗読の両方を賄う（統合設計）。
+model RepoHistory {
+  id            String   @id @default(cuid())
+  cacheKey      String   @unique // repoHistoryKey(owner, repo) ＝「1リポジトリ1回」の担保そのもの
+  fullName      String // 表示用（FavoriteRepo初出の表記のまま。キーの正規化はcacheKey側が担う）
+  title         String // 回の題（「〈製品名〉——〈読みの主題〉」の型）
+  content       String   @db.Text // 段落を改行で連結（columnParagraphs と同じ保存契約）
+  promptVersion Int
+  model         String
+  createdAt     DateTime @default(now()) // 執筆順=回番号の根拠・burst防止（紙面期間内の有無）の判定材料
+}

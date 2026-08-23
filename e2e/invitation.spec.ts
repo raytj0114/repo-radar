@@ -55,6 +55,12 @@ emptyUserTest.describe('購読ゼロの一面', () => {
     await expect(page.getByText('観測手記')).toHaveCount(0);
     await expect(page.getByText('本日の手記は休載。')).toHaveCount(0);
 
+    // 連載「依存の系譜」も出さない（Issue #60）。理由は手記と同じ——連載は全ユーザー横断の
+    // お気に入りから書かれるため、観測域の無い読者の一面に他人の銘柄の来歴を刷らない
+    // （ラテ欄の番組名「依存の系譜（来歴の朗読）」は残るので、欄の見出しで数える）
+    await expect(page.getByRole('heading', { name: /依存の系譜/ })).toHaveCount(0);
+    await expect(page.locator('main [class*="serialBody"]')).toHaveCount(0);
+
     assertNoConsoleErrors();
   });
 

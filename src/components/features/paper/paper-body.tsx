@@ -20,11 +20,13 @@ import {
   type StarPoint,
 } from '@/lib/paper';
 import { prisma } from '@/lib/prisma';
+import { pickSerialInstallment } from '@/lib/repo-history';
 import { loadStarHistories } from '@/lib/star-snapshot';
 import { BriefList } from './brief-list';
 import { ColumnBox, ColumnHoliday } from './column-box';
 import { LeadArticle, LeadHoliday, LeadInvitation, SecondArticle } from './lead-article';
 import { MarketTable } from './market-table';
+import { SerialBox } from './serial-box';
 import { SilenceTable } from './silence-table';
 import { WeatherBox } from './weather-box';
 import styles from './paper.module.css';
@@ -51,26 +53,32 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
   const digestDate = new Date(`${paper.digestDay}T00:00:00.000Z`);
 
   // 互いに独立な取得は同時に投げる（docs/ARCHITECTURE.md「依存関係の無い取得は直列にawaitしない」）
-  const [favorites, digestRow, columnRow, marketSettled, weatherSettled] = await Promise.all([
-    prisma.favoriteRepo.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
-    prisma.dailyDigest.findUnique({
-      where: { cacheKey: dailyDigestKey(digestDate, userId) },
-      select: { entries: true },
-    }),
-    // 観測手記（Issue #59）。cacheKeyにuserIdを含まないグローバルな1本を読むだけで、
-    // ここからAI生成は絶対に発火させない（朝刊エントリと同じ読み取りのみの規律）
-    prisma.dailyColumn.findUnique({
-      where: { cacheKey: dailyColumnKey(digestDate) },
-      select: { content: true },
-    }),
-    settle(
-      searchTrendingRepositories({
-        createdAfter: new Date(now.getTime() - MARKET_WINDOW_DAYS * 24 * 60 * 60 * 1000),
-        perPage: MARKET_ROW_LIMIT,
-      })
-    ),
-    settle(fetchRateLimit()),
-  ]);
+  const [favorites, digestRow, columnRow, historyRows, marketSettled, weatherSettled] =
+    await Promise.all([
+      prisma.favoriteRepo.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      prisma.dailyDigest.findUnique({
+        where: { cacheKey: dailyDigestKey(digestDate, userId) },
+        select: { entries: true },
+      }),
+      // 観測手記（Issue #59）。cacheKeyにuserIdを含まないグローバルな1本を読むだけで、
+      // ここからAI生成は絶対に発火させない（朝刊エントリと同じ読み取りのみの規律）
+      prisma.dailyColumn.findUnique({
+        where: { cacheKey: dailyColumnKey(digestDate) },
+        select: { content: true },
+      }),
+      // 依存の系譜（Issue #60）。全回を引くのは回番号（執筆順の位置）を数えるためで、
+      // 行数はリポジトリ数で頭打ち。ここからもAI生成は絶対に発火させない
+      prisma.repoHistory.findMany({
+        select: { id: true, title: true, content: true, createdAt: true },
+      }),
+      settle(
+        searchTrendingRepositories({
+          createdAfter: new Date(now.getTime() - MARKET_WINDOW_DAYS * 24 * 60 * 60 * 1000),
+          perPage: MARKET_ROW_LIMIT,
+        })
+      ),
+      settle(fetchRateLimit()),
+    ]);
 
   const entries = digestRow ? parseEntries(digestRow.entries) : [];
   const { lead, second, featuredRepoKeys } = pickFrontPage(entries);
@@ -158,6 +166,21 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
     );
   const silence = <SilenceTable rows={silent} rateLimited={rateLimited} />;
 
+  // 連載「依存の系譜」（Issue #60）。当日の回は /radio の深夜便と同じ決定則（同じ日は同じ回）。
+  // 手記と違い**静かな朝（entriesが空）でも出す**——連載は当日のニュースと独立の読み物で、
+  // 実新聞でも連載小説は当日の紙面の大小と無関係に載る（IDEAS案5「今日は動きがない、
+  // だから古典を一本」の文芸版への同居形）。購読ゼロの読者に出さない理由は手記と同じ
+  // （他人の観測域のコンテンツを「観測域がありません」の面に刷らない）
+  const installment = pickSerialInstallment(historyRows, paper.digestDay);
+  const serialNode =
+    hasFavorites && installment !== null ? (
+      <SerialBox
+        installmentNumber={installment.installmentNumber}
+        title={installment.row.title}
+        paragraphs={columnParagraphs(installment.row.content)}
+      />
+    ) : null;
+
   return (
     <>
       {/* 観測域が空の朝は「報じる信号が無い」のではなく観測域そのものが無いので、
@@ -202,6 +225,7 @@ export async function PaperBody({ userId, paper }: { userId: string; paper: Pape
             {columnNode !== null && silence}
           </div>
         </div>
+        {serialNode}
       </section>
     </>
   );

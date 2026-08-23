@@ -20,6 +20,14 @@ export function dailyColumnKey(date: Date): string {
   return `column:${utcDay(date)}`;
 }
 
+/**
+ * 依存の系譜（Issue #60）。1リポジトリ1回・永久キャッシュの担保そのもの。
+ * tagName を含まない ＝ 来歴はリリース単位でなくリポジトリ単位のコンテンツ（不変条件2）
+ */
+export function repoHistoryKey(owner: string, repo: string): string {
+  return `history:${normalize(owner)}/${normalize(repo)}`;
+}
+
 /** キーに刻むUTCカレンダー日（YYYY-MM-DD）。日付境界は収集窓（21:00 UTC）の終端で決まる */
 function utcDay(date: Date): string {
   const yyyy = date.getUTCFullYear();

@@ -39,7 +39,9 @@ export const RADIO_STATION_META = {
 export const RADIO_PROGRAM_GUIDE = {
   r1: { time: '朝六時', program: '定時放送（本日の紙面の読み下し）' },
   wx: { time: '終日', program: '気象通報（API残量の定点観測）' },
-  nb: { time: '深夜', program: '（休止中・開局準備）' },
+  // #60で開局。DBに来歴が1本も無い立ち上がりの晩だけは放送側が休止告知に倒れるが、
+  // ラテ欄は取得ゼロの同期部品（ストリーミング契約）なのでその一晩は番組名が先行する
+  nb: { time: '深夜', program: '依存の系譜（来歴の朗読）' },
 } as const satisfies Record<RadioStationId, { time: string; program: string }>;
 
 /** 原稿の一段落。`pre` は前の段落を読み終えてからの間（ms） */
@@ -152,8 +154,9 @@ export const OUTAGE_SEGMENTS: readonly RadioSegment[] = [
 ];
 
 /**
- * 深夜便の休止告知。本編（ソフトウェア史のエピソード）は別Issueで、
- * それまでこの局は帯にいるが放送していない。後続Issueは segments を差し替えるだけで開局できる
+ * 深夜便の休止告知。#60で本編（依存の系譜の朗読）が開局した後も、
+ * 来歴がまだ1本も無い・取得に失敗した晩の縮退としてこの原稿に倒す
+ * （黙らずに休止を報じる。OUTAGE_SEGMENTS と同じ作法）
  */
 export const NIGHT_STANDBY_SEGMENTS: readonly RadioSegment[] = [
   { text: `${CALL_SIGN}、第二放送。`, pre: 800 },
@@ -182,6 +185,56 @@ function articleSegment(entry: DigestEntry, pre: number): RadioSegment {
 
 function entryKey(entry: DigestEntry): string {
   return releaseSummaryKey(entry.owner, entry.repo, entry.tagName);
+}
+
+/** 深夜便（依存の系譜の朗読）の素材。紙面の連載欄と同じ回（pickSerialInstallment）を受ける */
+export type NightBroadcastInput = {
+  installmentNumber: number;
+  fullName: string;
+  title: string;
+  /** 本文の段落（columnParagraphs で分解済み） */
+  paragraphs: readonly string[];
+};
+
+/** 題「express——十年の静止、その後」の読み下し。全角ダッシュは音にならないので読点に均す */
+export function toSpokenTitle(title: string): string {
+  return title
+    .replace(/[—―–]+/g, '、')
+    .replace(/、+/g, '、')
+    .replace(/^、|、$/g, '');
+}
+
+/** 段落を文に割る（「。」区切り）。朗読は文ごとに間を置くため、画面の段落より細かく刻む */
+export function toSpokenSentences(paragraph: string): string[] {
+  return (paragraph.match(/[^。]+。?/g) ?? [])
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length > 0);
+}
+
+/**
+ * 深夜便（Issue #60）: 依存の系譜の朗読。紙面と同じ1回ぶんの本文を、
+ * 文ごとに長い間を置いてゆっくり読む（声の設定は VOICE.nb ＝ #32 のまま）。
+ * 枠組みの文言はモック04の深夜便に倣う
+ */
+export function composeNightBroadcast(input: NightBroadcastInput): RadioSegment[] {
+  const segments: RadioSegment[] = [
+    { text: `${CALL_SIGN}、第二放送。深夜便の時間です。`, pre: 800 },
+    {
+      text: `今夜の一枚は、依存の系譜、第${toKanjiNumber(input.installmentNumber)}回。`,
+      pre: 1600,
+    },
+    {
+      text: `${toSpokenTitle(input.title)}。${toSpokenRepo(input.fullName)}の、来歴です。`,
+      pre: 1200,
+    },
+  ];
+  input.paragraphs.forEach((paragraph) => {
+    toSpokenSentences(paragraph).forEach((sentence, sentenceIndex) => {
+      segments.push({ text: sentence, pre: sentenceIndex === 0 ? 1600 : 900 });
+    });
+  });
+  segments.push({ text: 'それでは、また明晩。周波数は、そのままで。', pre: 2000 });
+  return segments;
 }
 
 export type ScheduledBroadcastInput = {
@@ -345,21 +398,25 @@ const VOICE = {
   nb: { signal: 'chime', openingGap: 2800, rate: 0.82, pitch: 0.72, night: true },
 } as const satisfies Record<RadioStationId, Parameters<typeof station>[2]>;
 
-/** 当日の放送。素材が揃っている通常系 */
+/**
+ * 当日の放送。素材が揃っている通常系。
+ * 深夜便は来歴（依存の系譜）があれば朗読、まだ1本も無ければ休止告知に倒す（#60）
+ */
 export function buildStations(
   scheduled: ScheduledBroadcastInput,
-  weatherReport: WeatherBroadcastInput
+  weatherReport: WeatherBroadcastInput,
+  night?: NightBroadcastInput | null
 ): RadioStation[] {
   return [
     station('r1', composeScheduledBroadcast(scheduled), VOICE.r1),
     station('wx', composeWeatherBroadcast(weatherReport), VOICE.wx),
-    station('nb', NIGHT_STANDBY_SEGMENTS, VOICE.nb),
+    station('nb', night ? composeNightBroadcast(night) : NIGHT_STANDBY_SEGMENTS, VOICE.nb),
   ];
 }
 
 /**
  * 縮退時の放送。素材が取れなくても受信機は生きていて、休止を告げる。
- * 深夜便は素材に依存しないため、こちらでも通常どおり休止告知を流す
+ * 深夜便も #60 で来歴（DB）に依存するようになったため、こちらでは休止告知に倒す
  */
 export function buildOutageStations(): RadioStation[] {
   return [

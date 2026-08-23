@@ -29,14 +29,21 @@ export function toKanjiDigits(value: number): string {
 }
 
 /**
- * 位取りの漢数字（日・月・期間に使う）。例: 31 → 三十一、10 → 十、8 → 八。
- * 紙面で使う範囲（1〜99）のみ対応し、範囲外は桁読みに倒す
+ * 位取りの漢数字（日・月・期間・連載の回数に使う）。例: 31 → 三十一、131 → 百三十一。
+ * 紙面で使う範囲（1〜999。#60で連載「第N回」のため百の位まで拡張）のみ対応し、範囲外は桁読みに倒す。
+ * 題字下の号数（第四一四号）は意図的に別の型＝字読みの toKanjiDigits を使う——声の正典は
+ * 「第百三十一回」（モック02）で、位取りと字読みは紙面の別の語彙
  */
 export function toKanjiNumber(value: number): string {
   if (!Number.isInteger(value) || value < 0) {
     throw new RangeError(`toKanjiNumber: 非負整数のみ対応: ${value}`);
   }
-  if (value >= 100) return toKanjiDigits(value);
+  if (value >= 1000) return toKanjiDigits(value);
+  if (value >= 100) {
+    const hundreds = Math.floor(value / 100);
+    const rest = value % 100;
+    return `${hundreds > 1 ? KANJI_DIGITS[hundreds] : ''}百${rest ? toKanjiNumber(rest) : ''}`;
+  }
   if (value < 10) return KANJI_DIGITS[value];
   const tens = Math.floor(value / 10);
   const ones = value % 10;

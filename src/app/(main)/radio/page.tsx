@@ -8,14 +8,23 @@ import { fetchRateLimit } from '@/lib/github/client';
 import { settle } from '@/lib/github/concurrent';
 import type { RateLimitSnapshot } from '@/lib/github/schemas';
 import { loadLatestSignals } from '@/lib/latest-signals';
-import { listSilent, paperDateFor, pickFrontPage, weatherFor, type PaperDate } from '@/lib/paper';
+import {
+  columnParagraphs,
+  listSilent,
+  paperDateFor,
+  pickFrontPage,
+  weatherFor,
+  type PaperDate,
+} from '@/lib/paper';
 import { prisma } from '@/lib/prisma';
 import {
   buildOutageStations,
   buildStations,
+  type NightBroadcastInput,
   type RadioStation,
   type SilenceObservation,
 } from '@/lib/radio';
+import { pickSerialInstallment } from '@/lib/repo-history';
 
 // 深夜放送は紙面の続きではなく別の機械なので、題字のテンプレート（%s | RepoRadar）を使わない
 export const metadata: Metadata = {
@@ -36,12 +45,17 @@ async function loadPrograms(userId: string, paper: PaperDate): Promise<RadioStat
     const digestDate = new Date(`${paper.digestDay}T00:00:00.000Z`);
 
     // 互いに独立な取得は同時に投げる（docs/ARCHITECTURE.md「依存関係の無い取得は直列にawaitしない」）
-    const [digestRow, favorites, rateLimitSettled] = await Promise.all([
+    const [digestRow, favorites, historyRows, rateLimitSettled] = await Promise.all([
       prisma.dailyDigest.findUnique({
         where: { cacheKey: dailyDigestKey(digestDate, userId) },
         select: { entries: true },
       }),
       prisma.favoriteRepo.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } }),
+      // 深夜便の朗読（Issue #60）。紙面の連載欄と同じ決定則で同じ回を読む（1生成=両面）。
+      // 全回を引くのは回番号を数えるためで、行数はリポジトリ数で頭打ち
+      prisma.repoHistory.findMany({
+        select: { id: true, fullName: true, title: true, content: true, createdAt: true },
+      }),
       settle(fetchRateLimit()),
     ]);
 
@@ -67,9 +81,23 @@ async function loadPrograms(userId: string, paper: PaperDate): Promise<RadioStat
         ? 'partial'
         : 'complete';
 
+    // 当日の回（無ければ null = 深夜便は休止告知に倒れる）。深夜便は紙面の連載欄と違い
+    // 購読ゼロでも流す——受信機は誰の観測域でもない共有の機械で、ダイヤルの向こうの放送に
+    // 「あなたの購読」の顔は無い（気象通報が全銘柄でなく自分の銘柄を読むのとは別の欄）
+    const installment = pickSerialInstallment(historyRows, paper.digestDay);
+    const night: NightBroadcastInput | null = installment
+      ? {
+          installmentNumber: installment.installmentNumber,
+          fullName: installment.row.fullName,
+          title: installment.row.title,
+          paragraphs: columnParagraphs(installment.row.content),
+        }
+      : null;
+
     return buildStations(
       { paper, entries, front: pickFrontPage(entries), weather, rateLimit },
-      { paper, silent: listSilent(signals, now), observation, weather, rateLimit }
+      { paper, silent: listSilent(signals, now), observation, weather, rateLimit },
+      night
     );
   } catch (error) {
     console.error('[radio] program assembly failed:', error);

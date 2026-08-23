@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { dailyColumnKey, dailyDigestKey, releaseSummaryKey } from '@/lib/github/cache-key';
+import {
+  dailyColumnKey,
+  dailyDigestKey,
+  releaseSummaryKey,
+  repoHistoryKey,
+} from '@/lib/github/cache-key';
 
 describe('releaseSummaryKey', () => {
   it('owner/repo は小文字に正規化される', () => {
@@ -33,5 +38,15 @@ describe('dailyColumnKey', () => {
     expect(dailyColumnKey(new Date('2026-07-19T21:00:00.000Z'))).toBe(
       dailyColumnKey(new Date('2026-07-19T00:00:00.000Z'))
     );
+  });
+});
+
+describe('repoHistoryKey', () => {
+  it('owner/repo は小文字に正規化される（tagNameを含まない＝1リポジトリ1回のキー）', () => {
+    expect(repoHistoryKey('ExpressJS', 'Express')).toBe('history:expressjs/express');
+  });
+
+  it('前後の空白を除去する', () => {
+    expect(repoHistoryKey(' vercel ', ' next.js ')).toBe('history:vercel/next.js');
   });
 });

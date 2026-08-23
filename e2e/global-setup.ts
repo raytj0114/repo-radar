@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { PrismaClient } from '@prisma/client';
-import { dailyColumnKey, dailyDigestKey } from '@/lib/github/cache-key';
+import { dailyColumnKey, dailyDigestKey, repoHistoryKey } from '@/lib/github/cache-key';
 import {
   E2E_DATABASE_URL,
   E2E_DIGEST,
@@ -8,6 +8,7 @@ import {
   E2E_EMPTY_USER,
   E2E_FAVORITES,
   E2E_FOUNDED_COLUMN,
+  E2E_REPO_HISTORY,
   E2E_FOUNDED_DIGEST_ENTRIES,
   E2E_GITHUB_ACCOUNT,
   E2E_STAR_SNAPSHOTS,
@@ -145,6 +146,22 @@ async function seed(): Promise<void> {
         cacheKey: dailyColumnKey(foundedColumnDate),
         date: foundedColumnDate,
         content: E2E_FOUNDED_COLUMN.content,
+        promptVersion: 1,
+        model: 'e2e-seed',
+      },
+    });
+
+    // 連載「依存の系譜」（Issue #60）。1本だけシードする理由は E2E_REPO_HISTORY 参照。
+    // createdAt は既定の now() = シード時刻。シード時刻は常に「現在の紙面期間」の内側なので
+    // （期間は直近21:00Zから24時間）、新作優先の判定でもこの1本が選ばれる
+    await prisma.repoHistory.deleteMany({});
+    const [historyOwner, historyRepo] = E2E_REPO_HISTORY.fullName.split('/');
+    await prisma.repoHistory.create({
+      data: {
+        cacheKey: repoHistoryKey(historyOwner, historyRepo),
+        fullName: E2E_REPO_HISTORY.fullName,
+        title: E2E_REPO_HISTORY.title,
+        content: E2E_REPO_HISTORY.content,
         promptVersion: 1,
         model: 'e2e-seed',
       },

@@ -23,6 +23,7 @@ const {
   summaryFindManyMock,
   summaryUpsertMock,
   generateStructuredMock,
+  historyCountMock,
 } = vi.hoisted(() => ({
   columnFindUniqueMock: vi.fn(),
   columnFindManyMock: vi.fn(),
@@ -38,6 +39,7 @@ const {
   summaryFindManyMock: vi.fn(),
   summaryUpsertMock: vi.fn(),
   generateStructuredMock: vi.fn(),
+  historyCountMock: vi.fn(),
 }));
 
 vi.mock('@/lib/prisma', () => ({
@@ -54,6 +56,7 @@ vi.mock('@/lib/prisma', () => ({
       findMany: summaryFindManyMock,
       upsert: summaryUpsertMock,
     },
+    repoHistory: { count: historyCountMock },
     repoStarSnapshot: { createMany: snapshotCreateManyMock },
   },
 }));
@@ -151,6 +154,8 @@ beforeEach(() => {
   columnUpsertMock.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
     Promise.resolve({ id: 'dc_1', createdAt: new Date(), ...create })
   );
+  // 依存の系譜（#60）は「本日ぶん執筆済み」に固定して眠らせる（手記の検証を汚さない）
+  historyCountMock.mockResolvedValue(1);
   generateStructuredMock.mockImplementation((prompt: string) =>
     Promise.resolve(
       isColumnPrompt(prompt)

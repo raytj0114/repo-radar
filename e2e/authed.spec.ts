@@ -2,6 +2,7 @@ import { formatDateKanjiJa } from '@/lib/format';
 import { paperDateFor } from '@/lib/paper';
 import { anonTest, expect, test, watchConsoleErrors } from './fixtures';
 import {
+  E2E_REPO_HISTORY,
   E2E_DIGEST,
   E2E_DIGEST_ENTRIES,
   E2E_FAVORITES,
@@ -137,9 +138,32 @@ test.describe('紙面（トップ）', () => {
     await expect(page.getByText('4,999 ／ 5,000')).toBeVisible();
     await expect(page.getByText('晴', { exact: true })).toBeVisible();
 
+    // 連載「依存の系譜」（Issue #60）: 一面最下段、3px double罫の下の読み切り。
+    // ⚠️ 手記の朱帯と同じ罠対策 —— 本文2段組は computed style で見張る
+    // （.serialBody が消えても className="undefined" でテキスト検査は緑のまま通る）
+    // 見出しのアクセシブルネームは全角空白が半角へ正規化され、<small>の題との間に空白が入る
+    await expect(page.getByRole('heading', { name: /依存の系譜 第一回/ })).toBeVisible();
+    await expect(page.getByText(E2E_REPO_HISTORY.title)).toBeVisible();
+    const serialBody = page.locator('main [class*="serialBody"]');
+    // 段組は幅で畳む（760px以下は1段）。両プロジェクトで走るので期待値を viewport で分ける
+    await expect(serialBody).toHaveCSS(
+      'column-count',
+      test.info().project.name === 'mobile' ? '1' : '2'
+    );
+    for (const paragraph of E2E_REPO_HISTORY.content.split('\n')) {
+      await expect(page.getByText(paragraph)).toBeVisible();
+    }
+    // 連載も手記と同じ「ガラス越し」: 本文にリンクを張らず、次回予告も刷らない（初版見送り）
+    const serial = page.locator('main [class*="serial"]').filter({ has: serialBody });
+    await expect(serial.locator('a')).toHaveCount(0);
+    await expect(serial.getByText('次回')).toHaveCount(0);
+
     // ラテ欄（Issue #41）: JORR の番組表と、世界観の内側に置いた /radio への導線
     await expect(page.getByText('JORR 本日の放送')).toBeVisible();
     await expect(page.getByRole('cell', { name: 'レポレーダー第一' })).toBeVisible();
+    // 深夜便は #60 で開局（ラテ欄と放送は RADIO_PROGRAM_GUIDE で同時に変わる）
+    await expect(page.getByRole('cell', { name: /依存の系譜（来歴の朗読）/ })).toBeVisible();
+    await expect(page.getByText('休止中')).toHaveCount(0);
     await expect(page.getByRole('link', { name: /受信機を合わせる/ })).toHaveAttribute(
       'href',
       '/radio'

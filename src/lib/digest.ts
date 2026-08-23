@@ -12,6 +12,11 @@ import { fetchReleases } from '@/lib/github/client';
 import type { Release } from '@/lib/github/schemas';
 import { prisma } from '@/lib/prisma';
 import { ensureReleaseSummary } from '@/lib/release-summary';
+import {
+  runRepoHistoryPhase,
+  type HistoryRepoRef,
+  type RepoHistoryPhaseResult,
+} from '@/lib/repo-history';
 import { collectStarSnapshots, type StarSnapshotResult } from '@/lib/star-snapshot';
 
 // デイリーダイジェスト＝「朝刊」の組み立て（Issue #30 / #36 / ai-cost-guard準拠）。
@@ -195,6 +200,8 @@ export type DailyDigestRunResult = {
   stars: StarSnapshotResult | null;
   /** 観測手記の生成結果（Issue #59）。窓ごとに1件。空配列 = フェーズごと失敗（朝刊は続行済み） */
   columns: DailyColumnWindowResult[];
+  /** 依存の系譜の輪番結果（Issue #60）。null = フェーズごと失敗（朝刊・手記は続行済み） */
+  history: RepoHistoryPhaseResult | null;
 };
 
 /**
@@ -205,6 +212,7 @@ export type DailyDigestRunResult = {
  * 4. 未生成のリリースだけ共有要約を生成（AI呼び出しはここだけ＝新規リリース数にのみ比例）
  * 5. 窓ごと・ユーザーごとに朝刊を組み立て、改善するときだけ書き込む（LLM呼び出しゼロ・冪等）
  * 6. 観測手記を組む（Issue #59。窓ごとに未生成の日だけ1本。朝刊を配り終えてから）
+ * 7. 依存の系譜の輪番（Issue #60。未執筆のお気に入りから1日1本。最後に）
  */
 export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
   const windows = digestWindowsFor(now);
@@ -216,11 +224,17 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
 
   const favorites = await prisma.favoriteRepo.findMany();
 
-  // 全ユーザー横断のユニークリポジトリ。表記は最初に現れたお気に入りのものを使う
+  // 全ユーザー横断のユニークリポジトリ。表記は最初に現れたお気に入りのものを使う。
+  // 依存の系譜の輪番順のため、リポジトリごとに最古のお気に入り日時も控える（Issue #60）
   const uniqueRepos = new Map<string, FavoriteRepoRef>();
+  const earliestFavoritedAt = new Map<string, Date>();
   for (const favorite of favorites) {
     const key = repoKeyOf(favorite.owner, favorite.name);
     if (!uniqueRepos.has(key)) uniqueRepos.set(key, favorite);
+    const earliest = earliestFavoritedAt.get(key);
+    if (!earliest || favorite.createdAt < earliest) {
+      earliestFavoritedAt.set(key, favorite.createdAt);
+    }
   }
   const repoList = [...uniqueRepos.entries()];
 
@@ -332,6 +346,26 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
     console.error('[column] phase failed:', error);
   }
 
+  // 依存の系譜（Issue #60）は最後に置く。未執筆のお気に入りから1日1本の輪番で、
+  // 手記と同じく翌日に回せる（burst防止は runRepoHistoryPhase 側の紙面期間判定）。
+  // フェーズごと失敗しても朝刊・手記は返す（他フェーズと同じ隔離）
+  let history: RepoHistoryPhaseResult | null = null;
+  try {
+    const historyRepos: HistoryRepoRef[] = repoList.map(([key, repo]) => ({
+      owner: repo.owner,
+      repo: repo.name,
+      fullName: repo.fullName,
+      // uniqueRepos と同時に組んだ Map なので必ず在る。無ければ現在時刻＝輪番の最後尾
+      favoritedAt: earliestFavoritedAt.get(key) ?? now,
+    }));
+    history = await runRepoHistoryPhase({
+      digestDay: digestDayOf(windows[windows.length - 1]),
+      repos: historyRepos,
+    });
+  } catch (error) {
+    console.error('[history] phase failed:', error);
+  }
+
   return {
     date: digestDayOf(windows[windows.length - 1]),
     windows: windowResults,
@@ -341,6 +375,7 @@ export async function runDailyDigest(now: Date): Promise<DailyDigestRunResult> {
     summaries: summaryCounts,
     stars,
     columns,
+    history,
   };
 }
 

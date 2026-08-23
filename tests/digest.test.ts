@@ -25,6 +25,7 @@ const {
   fetchRepositoryMock,
   searchTrendingRepositoriesMock,
   snapshotCreateManyMock,
+  historyCountMock,
   summaryFindUniqueMock,
   summaryFindManyMock,
   summaryUpsertMock,
@@ -40,14 +41,16 @@ const {
   fetchRepositoryMock: vi.fn(),
   searchTrendingRepositoriesMock: vi.fn(),
   snapshotCreateManyMock: vi.fn(),
+  historyCountMock: vi.fn(),
   summaryFindUniqueMock: vi.fn(),
   summaryFindManyMock: vi.fn(),
   summaryUpsertMock: vi.fn(),
   generateStructuredMock: vi.fn(),
 }));
 
-// ⚠️ dailyColumn を漏らさないこと（Issue #59）。手記フェーズは隔離のtry/catchに包まれているため、
-// モックが無いと `undefined.findUnique` が握りつぶされ、フェーズが丸ごと死んだまま全テストが緑になる
+// ⚠️ dailyColumn・repoHistory を漏らさないこと（Issue #59 / #60）。両フェーズとも隔離の
+// try/catchに包まれているため、モックが無いと `undefined.findUnique` が握りつぶされ、
+// フェーズが丸ごと死んだまま全テストが緑になる
 vi.mock('@/lib/prisma', () => ({
   prisma: {
     dailyColumn: {
@@ -62,6 +65,7 @@ vi.mock('@/lib/prisma', () => ({
       findMany: summaryFindManyMock,
       upsert: summaryUpsertMock,
     },
+    repoHistory: { count: historyCountMock },
     repoStarSnapshot: { createMany: snapshotCreateManyMock },
   },
 }));
@@ -419,6 +423,10 @@ describe('runDailyDigest', () => {
     columnUpsertMock.mockImplementation(({ create }: { create: Record<string, unknown> }) =>
       Promise.resolve({ id: 'dc_1', createdAt: new Date(), ...create })
     );
+    // 依存の系譜（#60）は既定で「本日ぶんは執筆済み」に固定してフェーズを眠らせる。
+    // 起こすと generateStructured の呼び出し回数に混ざり、要約の会計検証が静かに狂う。
+    // 輪番フェーズ自体の検証は tests/repo-history.test.ts
+    historyCountMock.mockResolvedValue(1);
     // 要約と手記は同じ generateStructured を通るので、プロンプトで返す形を分ける
     generateStructuredMock.mockImplementation((prompt: string) =>
       Promise.resolve(
@@ -776,5 +784,20 @@ describe('runDailyDigest', () => {
 
     expect(result.stars).toBeNull();
     expect(digestUpsertMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('依存の系譜フェーズの結果を報告する（#60。既定モックでは本日ぶん執筆済み）', async () => {
+    const result = await runDailyDigest(NOW);
+    expect(result.history).toEqual({ status: 'skipped-today' });
+  });
+
+  it('依存の系譜フェーズが落ちても朝刊・手記は配達され、historyはnullで報告される（失敗隔離）', async () => {
+    historyCountMock.mockRejectedValue(new Error('db down'));
+
+    const result = await runDailyDigest(NOW);
+
+    expect(result.history).toBeNull();
+    expect(digestUpsertMock).toHaveBeenCalledTimes(2);
+    expect(result.windows[1].digests.created).toBe(2);
   });
 });

@@ -55,8 +55,16 @@ describe('toKanjiNumber', () => {
     expect(toKanjiNumber(99)).toBe('九十九');
   });
 
-  it('100以上は桁読みに倒す', () => {
-    expect(toKanjiNumber(414)).toBe('四一四');
+  it('百の位まで位取りで読む（#60 連載「第N回」の表記。声の正典は「第百三十一回」）', () => {
+    expect(toKanjiNumber(100)).toBe('百');
+    expect(toKanjiNumber(131)).toBe('百三十一');
+    expect(toKanjiNumber(200)).toBe('二百');
+    expect(toKanjiNumber(414)).toBe('四百十四');
+    expect(toKanjiNumber(999)).toBe('九百九十九');
+  });
+
+  it('1000以上は桁読みに倒す（紙面で使う範囲の外）', () => {
+    expect(toKanjiNumber(1000)).toBe('一〇〇〇');
   });
 });
 

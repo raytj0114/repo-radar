@@ -42,26 +42,31 @@ export default async function DigestPage() {
   if (!session?.user?.id) return null; // (main)/layout.tsx でリダイレクト済み
 
   const paper = paperDateFor(new Date());
-  // 空状態の案内を出し分けるため購読数も見る。互いに独立な取得は同時に投げる
+  const digestsPromise = prisma.dailyDigest.findMany({
+    // 当日号（帰属日 = paper.digestDay。窓の意味論は Issue #31）は一面にあるため綴じない。
+    // lt は未来の帰属日（E2Eがシードする翌日窓）も同時に締め出す
+    where: {
+      userId: session.user.id,
+      date: { lt: new Date(`${paper.digestDay}T00:00:00.000Z`) },
+    },
+    orderBy: { date: 'desc' },
+    take: DIGEST_HISTORY_LIMIT,
+  });
+  // 空状態の案内を出し分けるため購読数も見る。互いに独立な取得は同時に投げるが、
+  // 観測手記（Issue #59）だけは**この読者の号のcacheKeyで**引くため digests に連鎖させる。
+  // 「グローバルな手記の直近30本」で引くと、手記は全ユーザーの活動日に立つぶん
+  // 自分の30号より短い期間しか覆えず、古い号の手記が存在するのに静かに欠ける
+  // （手記はユーザー非依存でも、どの号に綴じるかはこの読者の合本が決める）
   const [digests, columns, favoriteCount] = await Promise.all([
-    prisma.dailyDigest.findMany({
-      // 当日号（帰属日 = paper.digestDay。窓の意味論は Issue #31）は一面にあるため綴じない。
-      // lt は未来の帰属日（E2Eがシードする翌日窓）も同時に締め出す
-      where: {
-        userId: session.user.id,
-        date: { lt: new Date(`${paper.digestDay}T00:00:00.000Z`) },
-      },
-      orderBy: { date: 'desc' },
-      take: DIGEST_HISTORY_LIMIT,
-    }),
-    // 観測手記（Issue #59）はユーザーに紐づかないので、朝刊とは別に同じ窓・同じ件数で引く。
-    // digests に依存させないことで並列のまま保つ（独立な取得は直列にawaitしない）
-    prisma.dailyColumn.findMany({
-      where: { date: { lt: new Date(`${paper.digestDay}T00:00:00.000Z`) } },
-      orderBy: { date: 'desc' },
-      take: DIGEST_HISTORY_LIMIT,
-      select: { cacheKey: true, content: true },
-    }),
+    digestsPromise,
+    digestsPromise.then((rows) =>
+      rows.length > 0
+        ? prisma.dailyColumn.findMany({
+            where: { cacheKey: { in: rows.map((row) => dailyColumnKey(row.date)) } },
+            select: { cacheKey: true, content: true },
+          })
+        : []
+    ),
     prisma.favoriteRepo.count({ where: { userId: session.user.id } }),
   ]);
 

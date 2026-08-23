@@ -223,8 +223,14 @@ export type RepoHistorySource = {
   /** リポジトリ作成日（YYYY-MM-DD）。旧いキャッシュ形では欠落しうるので null 許容 */
   createdAt: string | null;
   stars: number;
-  /** 全リリース（最大300件）を**古い順**に。来歴の弧はこの刻みが作る */
+  /** リリース（直近最大300件）を**古い順**に。来歴の弧はこの刻みが作る */
   timeline: readonly HistoryTimelineEntry[];
+  /**
+   * 年表が取得上限で切れている（これより前のリリースが存在しうる）か。
+   * true のとき、最古の行を「最初のリリース・誕生」と読ませない断りをプロンプトに刷る
+   * （歴史を名乗る欄で年代の誤りは読者に検出できないため。捏造しない原則の穴を塞ぐ）
+   */
+  timelineTruncated: boolean;
   /** メジャーと直近のみ本文抜粋込み（古い順）。編集長メモ: 300件全文は信号が薄まる */
   excerpts: readonly HistoryExcerptEntry[];
   /** 本文を持つのに年表のみへ落としたリリースの数（0なら省略行を出さない） */
@@ -296,7 +302,12 @@ export function buildRepoHistoryPrompt(source: RepoHistorySource): string {
     `作成日: ${source.createdAt ?? '（不明）'}`,
     `星数: ${source.stars}`,
     '',
-    '--- 年表（全リリース・古い順） ---',
+    `--- 年表（古い順・直近${source.timeline.length}件） ---`,
+    ...(source.timelineTruncated
+      ? [
+          '注意: この年表は取得上限で切れており、これより前にもリリースが存在します。年表の最古の行を最初のリリース・誕生と読んではいけません。誕生の年は「作成日」だけから言えます。',
+        ]
+      : []),
     ...timeline,
     '',
     '--- 主要リリースの本文抜粋（古い順） ---',

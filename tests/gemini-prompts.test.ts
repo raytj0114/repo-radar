@@ -259,6 +259,7 @@ describe('buildRepoHistoryPrompt（依存の系譜・Issue #60）', () => {
         body: 'Promise support finally landed.',
       },
     ],
+    timelineTruncated: false,
     excerptOmittedCount: 0,
   };
 
@@ -308,6 +309,18 @@ describe('buildRepoHistoryPrompt（依存の系譜・Issue #60）', () => {
   it('抜粋から落とした分は件数を報せる（黙って切らない）', () => {
     expect(build()).not.toContain('本文は年表のみ');
     expect(build({ excerptOmittedCount: 12 })).toContain('（ほか12件の本文は年表のみ）');
+  });
+
+  it('年表の見出しは「全リリース」を名乗らず、実件数で刷る', () => {
+    expect(build()).toContain('--- 年表（古い順・直近3件） ---');
+    expect(build()).not.toContain('全リリース');
+  });
+
+  it('年表が取得上限で切れているときだけ「最古の行を誕生と読まない」断りを刷る（捏造ハザード対策）', () => {
+    expect(build()).not.toContain('取得上限で切れており');
+    const truncated = build({ timelineTruncated: true });
+    expect(truncated).toContain('この年表は取得上限で切れており');
+    expect(truncated).toContain('最古の行を最初のリリース・誕生と読んではいけません');
   });
 
   it('説明・作成日の欠落は欠落として刷る（値を捏造しない）', () => {

@@ -20,6 +20,15 @@ import { prisma } from '@/lib/prisma';
 // 1リポジトリ1回・永久キャッシュ + cron相乗りの1日1本輪番で、AI会計はリポジトリ数で頭打ち。
 // 1回の生成が紙面の連載欄と深夜便の朗読の両方を賄う（統合設計）。
 
+/**
+ * 来歴のリリース取得幅（100件×3ページ=最大300件。従来はclient既定に依存していたが、
+ * 「年表が全期間か」の判定に上限値が要るため明示する。DIGEST_RELEASE_FETCH と同じ作法）
+ */
+export const HISTORY_RELEASE_FETCH = { perPage: 100, maxPages: 3 } as const;
+
+/** 年表の上限件数。これに達した年表は「これより前に遡る」可能性が高い（打ち切りの断りに使う） */
+export const HISTORY_TIMELINE_CAP = HISTORY_RELEASE_FETCH.perPage * HISTORY_RELEASE_FETCH.maxPages;
+
 /** 年表のみに畳まない本文抜粋の対象: 直近のリリース数 */
 export const HISTORY_EXCERPT_RECENT_LIMIT = 3;
 
@@ -112,6 +121,11 @@ export function composeHistoryMaterial(
     createdAt: repo.created_at ? repo.created_at.slice(0, 10) : null,
     stars: repo.stargazers_count,
     timeline,
+    // 取得が上限いっぱい ＝ 年表はこれより前に遡る可能性が高い。canary多発リポジトリでは
+    // 300件が直近数週間ぶんにしかならず、断り無しだと最古の行を「最初のリリース」と
+    // 誤読した弧が捏造される（別セッションレビューの指摘。draft除外で僅かに下振れするが、
+    // 見出し側でも「全リリース」を名乗らないため取りこぼしても穴は小さい）
+    timelineTruncated: releases.length >= HISTORY_TIMELINE_CAP,
     excerpts,
     excerptOmittedCount: withBody.length - excerpts.length,
   };
@@ -186,9 +200,9 @@ export async function ensureRepoHistory(input: {
   const cached = await prisma.repoHistory.findUnique({ where: { cacheKey } });
   if (cached) return { status: 'cached', record: cached };
 
-  // 既定の取得幅（100件×3ページ=最大300件）。来歴は全期間が対象なのでData Cacheで良い
+  // 来歴は全期間が対象なのでData Cacheで良い。取得幅は明示定数（HISTORY_RELEASE_FETCH）
   const [releases, repo] = await Promise.all([
-    fetchReleases(input.owner, input.repo),
+    fetchReleases(input.owner, input.repo, HISTORY_RELEASE_FETCH),
     fetchRepository(input.owner, input.repo),
   ]);
   if (releases === null || repo === null) {

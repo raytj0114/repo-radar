@@ -5,6 +5,8 @@ import {
   ensureRepoHistory,
   HISTORY_EXCERPT_BODY_CHARS,
   HISTORY_MAJOR_EXCERPT_LIMIT,
+  HISTORY_RELEASE_FETCH,
+  HISTORY_TIMELINE_CAP,
   isMajorTag,
   pickNextHistoryRepo,
   pickSerialInstallment,
@@ -187,6 +189,14 @@ describe('composeHistoryMaterial', () => {
     expect(material.excerpts[0].body.endsWith('...(以下省略)')).toBe(true);
   });
 
+  it('取得が上限いっぱいのとき timelineTruncated を立てる（最古行を誕生と読ませない断りの材料）', () => {
+    const many = Array.from({ length: HISTORY_TIMELINE_CAP }, (_, i) =>
+      release({ id: i + 1, tag_name: `v1.${i}.0`, published_at: '2020-01-01T00:00:00Z' })
+    );
+    expect(composeHistoryMaterial(REPOSITORY, many).timelineTruncated).toBe(true);
+    expect(composeHistoryMaterial(REPOSITORY, many.slice(0, 10)).timelineTruncated).toBe(false);
+  });
+
   it('本文なしのリリースは年表には載るが抜粋の分母に入らない', () => {
     const material = composeHistoryMaterial(REPOSITORY, [
       release({ id: 1, tag_name: 'v1.0.0', body: '' }),
@@ -299,7 +309,7 @@ describe('ensureRepoHistory', () => {
 
     expect(result.status).toBe('generated');
     expect(fetchReleasesMock).toHaveBeenCalledTimes(1);
-    expect(fetchReleasesMock).toHaveBeenCalledWith('expressjs', 'express');
+    expect(fetchReleasesMock).toHaveBeenCalledWith('expressjs', 'express', HISTORY_RELEASE_FETCH);
     expect(fetchRepositoryMock).toHaveBeenCalledTimes(1);
     expect(fetchRepositoryMock).toHaveBeenCalledWith('expressjs', 'express');
     expect(generateStructuredMock).toHaveBeenCalledTimes(1);
@@ -312,7 +322,7 @@ describe('ensureRepoHistory', () => {
       fullName: 'expressjs/express',
       title: HISTORY.title,
       content: HISTORY.paragraphs.join('\n'),
-      promptVersion: 2,
+      promptVersion: 3,
       model: 'gemini-3.6-flash',
     });
   });
